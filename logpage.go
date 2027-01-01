@@ -58,10 +58,18 @@ h1{margin:0;font-size:22px;letter-spacing:.2px;font-weight:700}
 .btn:hover{border-color:var(--accent);background:var(--btn-bg-h)}
 .btn.ghost{background:transparent}
 .btn.spin{opacity:.55}
-.theme-switch{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--pill-bg)}
-.theme-btn{background:transparent;border:none;color:var(--dim);font:inherit;font-size:12px;padding:4px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:.15s}
-.theme-btn:hover{color:var(--fg)}
-.theme-btn.active{background:var(--btn-bg-h);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
+.theme-wrap{position:relative;display:inline-flex}
+.theme-btn{width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--pill-bg);color:var(--accent);font:inherit;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+.theme-btn:hover{border-color:var(--accent);background:var(--btn-bg-h)}
+.theme-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.theme-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:196px;display:flex;flex-direction:column;gap:2px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--shadow);z-index:50}
+.theme-menu[hidden]{display:none}
+.theme-opt{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:none;border-radius:8px;background:transparent;color:var(--dim);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;white-space:nowrap;transition:.15s}
+.theme-opt:hover{background:var(--btn-bg-h);color:var(--fg)}
+.theme-opt.active{color:var(--fg);background:var(--btn-bg-h);font-weight:600}
+.theme-opt:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.theme-opt .check{margin-left:auto;color:var(--accent);opacity:0;font-size:12px}
+.theme-opt.active .check{opacity:1}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0 18px}
 .kpi{background:linear-gradient(180deg,var(--panel-grad1),var(--panel-grad2));border:1px solid var(--line);border-radius:15px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow)}
 .kpi-label{font-size:12px;color:var(--dim)}
@@ -134,10 +142,13 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
     <div class="hero-actions">
       <span class="pill" id="health-pill">● 检查中</span>
       <span class="pill version">{{VERSION}}</span>
-      <div class="theme-switch" id="theme-switch" role="group" aria-label="主题">
-        <button class="theme-btn" data-theme-opt="system" title="跟随系统">🖥 自动</button>
-        <button class="theme-btn" data-theme-opt="light" title="浅色">☀️ Light</button>
-        <button class="theme-btn" data-theme-opt="dark" title="深色">🌙 Dark</button>
+      <div class="theme-wrap" id="theme-wrap">
+        <button class="theme-btn" id="theme-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="主题" title="主题">☀️</button>
+        <div class="theme-menu" id="theme-menu" role="menu" aria-labelledby="theme-btn" hidden>
+          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="system">🖥️ 自动（跟随系统）<span class="check">✓</span></button>
+          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="light">☀️ 浅色<span class="check">✓</span></button>
+          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="dark">🌙 深色<span class="check">✓</span></button>
+        </div>
       </div>
       <button class="btn ghost" id="btn-refresh">↻ 刷新</button>
       <button class="btn" id="btn-pause">⏸ 暂停刷新</button>
@@ -456,21 +467,66 @@ setInterval(function () { if (auto) load(); }, 5000);
 setInterval(refreshHealth, 30000);
 
 const THEME_KEY = 'novawash-theme';
-function syncThemeButtons() {
-  const cur = document.documentElement.dataset.theme || 'system';
-  document.querySelectorAll('.theme-btn').forEach(function (b) {
-    b.classList.toggle('active', b.getAttribute('data-theme-opt') === cur);
-  });
+const THEME_LABELS = { system: '自动（跟随系统）', light: '浅色', dark: '深色' };
+const themeWrap = document.getElementById('theme-wrap');
+const themeBtn = document.getElementById('theme-btn');
+const themeMenu = document.getElementById('theme-menu');
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function currentTheme() {
+  const t = document.documentElement.dataset.theme;
+  return (t === 'light' || t === 'dark') ? t : 'system';
 }
-document.querySelectorAll('.theme-btn').forEach(function (b) {
-  b.addEventListener('click', function () {
-    const t = b.getAttribute('data-theme-opt');
-    document.documentElement.dataset.theme = t;
-    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-    syncThemeButtons();
+function syncThemeUI() {
+  const cur = currentTheme();
+  document.querySelectorAll('.theme-opt').forEach(function (b) {
+    const on = b.getAttribute('data-theme-opt') === cur;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
   });
+  // 圆形按钮显示当前实际生效的主题：自动模式跟随系统深浅
+  let effective = cur;
+  if (cur === 'system' && darkQuery) effective = darkQuery.matches ? 'dark' : 'light';
+  themeBtn.textContent = effective === 'dark' ? '🌙' : '☀️';
+  themeBtn.title = '主题：' + THEME_LABELS[cur];
+  themeBtn.setAttribute('aria-label', '主题：' + THEME_LABELS[cur]);
+}
+function setThemeMenu(open) {
+  themeMenu.hidden = !open;
+  themeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+themeBtn.addEventListener('click', function (e) {
+  e.stopPropagation();
+  setThemeMenu(themeMenu.hidden);
+  if (!themeMenu.hidden) {
+    const active = themeMenu.querySelector('.theme-opt.active');
+    if (active) active.focus({ preventScroll: true });
+  }
 });
-syncThemeButtons();
+themeMenu.addEventListener('click', function (e) {
+  const b = e.target.closest('.theme-opt');
+  if (!b) return;
+  const t = b.getAttribute('data-theme-opt');
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  syncThemeUI();
+  setThemeMenu(false);
+  themeBtn.focus({ preventScroll: true });
+});
+document.addEventListener('click', function (e) {
+  if (!themeMenu.hidden && !themeWrap.contains(e.target)) setThemeMenu(false);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !themeMenu.hidden) {
+    setThemeMenu(false);
+    themeBtn.focus();
+  }
+});
+if (darkQuery) {
+  const onSystemChange = function () { syncThemeUI(); };
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemChange);
+  else if (darkQuery.addListener) darkQuery.addListener(onSystemChange);
+}
+syncThemeUI();
 
 parseAll(LINES);
 render();
