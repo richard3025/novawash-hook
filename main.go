@@ -31,42 +31,43 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.0.0"
-
+const version = "v1.1.0"
 
 // ---------------- 配置 ----------------
 
 type config struct {
-	BotToken string
-	ChatID   string
-	ProxyURL string
-	NovaURL  string
-	NovaKey  string
-	Listen   string
-	DryRun   bool
-	Dedupe   time.Duration
-	AuthToken string
-	Delay     time.Duration
+	BotToken      string
+	ChatID        string
+	ProxyURL      string
+	NovaURL       string
+	NovaKey       string
+	Listen        string
+	DryRun        bool
+	Dedupe        time.Duration
+	AuthToken     string
+	Delay         time.Duration
 	BatchMode     string
 	SplitMax      int
 	SkipNoCompare bool
+	StateFile     string
 }
 
 func loadConfig() config {
 	c := config{
-		BotToken: os.Getenv("BOT_TOKEN"),
-		ChatID:   os.Getenv("CHAT_ID"),
-		ProxyURL: strings.TrimSpace(os.Getenv("PROXY")),
-		NovaURL:  strings.TrimRight(strings.TrimSpace(os.Getenv("NOVA_URL")), "/"),
-		NovaKey:  strings.TrimSpace(os.Getenv("NOVA_KEY")),
-		Listen:   envOr("PORT", "8890"),
-		DryRun:   isTrue(os.Getenv("DRY_RUN")),
-		Dedupe:   time.Duration(envInt("DEDUPE_SECONDS", 60)) * time.Second,
-		AuthToken: strings.TrimSpace(os.Getenv("AUTH_TOKEN")),
-		Delay:     time.Duration(envInt("DELAY_SECONDS", 0)) * time.Second,
+		BotToken:      os.Getenv("BOT_TOKEN"),
+		ChatID:        os.Getenv("CHAT_ID"),
+		ProxyURL:      strings.TrimSpace(os.Getenv("PROXY")),
+		NovaURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("NOVA_URL")), "/"),
+		NovaKey:       strings.TrimSpace(os.Getenv("NOVA_KEY")),
+		Listen:        envOr("PORT", "8890"),
+		DryRun:        isTrue(os.Getenv("DRY_RUN")),
+		Dedupe:        time.Duration(envInt("DEDUPE_SECONDS", 60)) * time.Second,
+		AuthToken:     strings.TrimSpace(os.Getenv("AUTH_TOKEN")),
+		Delay:         time.Duration(envInt("DELAY_SECONDS", 0)) * time.Second,
 		SkipNoCompare: isTrue(os.Getenv("SKIP_NO_COMPARE")),
-		BatchMode: strings.ToLower(strings.TrimSpace(envOr("BATCH_MODE", "auto"))),
-		SplitMax:  envInt("BATCH_SPLIT_MAX", 10),
+		BatchMode:     strings.ToLower(strings.TrimSpace(envOr("BATCH_MODE", "auto"))),
+		SplitMax:      envInt("BATCH_SPLIT_MAX", 10),
+		StateFile:     defaultStateFile(),
 	}
 	return c
 }
@@ -103,13 +104,13 @@ type payload struct {
 	Event       string `json:"Event"`
 	Severity    string `json:"Severity"`
 	Item        struct {
-		ID             string            `json:"Id"`
-		Name           string            `json:"Name"`
-		Type           string            `json:"Type"`
-		ProductionYear int               `json:"ProductionYear"`
-		CommunityRating float64          `json:"CommunityRating"`
-		ImageTags      map[string]string `json:"ImageTags"`
-		ProviderIDs    map[string]string `json:"ProviderIds"`
+		ID              string            `json:"Id"`
+		Name            string            `json:"Name"`
+		Type            string            `json:"Type"`
+		ProductionYear  int               `json:"ProductionYear"`
+		CommunityRating float64           `json:"CommunityRating"`
+		ImageTags       map[string]string `json:"ImageTags"`
+		ProviderIDs     map[string]string `json:"ProviderIds"`
 	} `json:"Item"`
 	NovaEmby struct {
 		Type     string `json:"Type"`
@@ -188,16 +189,16 @@ func (d *deduper) Hit(key string) bool {
 // ---------------- 渲染 ----------------
 
 var (
-	epRe    = regexp.MustCompile(`(?i)S(\d{1,2})\s*E(\d{1,3})`)
-	resRe   = regexp.MustCompile(`(?i)(\d{3,4}p)`)
-	hdr10p  = regexp.MustCompile(`(?i)HDR10\+`)
-	hdr10   = regexp.MustCompile(`(?i)HDR10`)
-	hdrAny  = regexp.MustCompile(`(?i)\bHDR\b`)
-	dvAny   = regexp.MustCompile(`(?i)\bDV\b|dolby[. ]?vision`)
-	fpsRe   = regexp.MustCompile(`(?i)(\d{2,3})\s*fps`)
-	hevcRe  = regexp.MustCompile(`(?i)H[.]?265|HEVC`)
-	avcRe   = regexp.MustCompile(`(?i)H[.]?264|AVC`)
-	sdrAny  = regexp.MustCompile(`(?i)\bSDR\b`)
+	epRe   = regexp.MustCompile(`(?i)S(\d{1,2})\s*E(\d{1,3})`)
+	resRe  = regexp.MustCompile(`(?i)(\d{3,4}p)`)
+	hdr10p = regexp.MustCompile(`(?i)HDR10\+`)
+	hdr10  = regexp.MustCompile(`(?i)HDR10`)
+	hdrAny = regexp.MustCompile(`(?i)\bHDR\b`)
+	dvAny  = regexp.MustCompile(`(?i)\bDV\b|dolby[. ]?vision`)
+	fpsRe  = regexp.MustCompile(`(?i)(\d{2,3})\s*fps`)
+	hevcRe = regexp.MustCompile(`(?i)H[.]?265|HEVC`)
+	avcRe  = regexp.MustCompile(`(?i)H[.]?264|AVC`)
+	sdrAny = regexp.MustCompile(`(?i)\bSDR\b`)
 )
 
 func qualityOf(name string) string {
@@ -681,6 +682,9 @@ type server struct {
 	dedup *deduper
 	tg    *notifier
 	logs  *logBuffer
+
+	scan   *scanStore
+	scanMu sync.Mutex
 }
 
 func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
@@ -707,6 +711,10 @@ func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
 	event := p.Event
 	if event == "" {
 		event = p.NovaEmby.Type
+	}
+	if isScanCompletedEvent(event) {
+		s.handleScanCompleted(w, r, p)
+		return
 	}
 	if !strings.Contains(event, "versionchanged") && !strings.Contains(event, "version_changed") {
 		log.Printf("[skip] 非洗版事件: %s", event)
@@ -932,6 +940,7 @@ func main() {
 		dedup: newDeduper(cfg.Dedupe),
 		tg:    &notifier{cfg: cfg, client: newHTTPClient(cfg.ProxyURL, 30*time.Second)},
 		logs:  logs,
+		scan:  newScanStore(cfg.StateFile),
 	}
 
 	mux := http.NewServeMux()
@@ -955,6 +964,7 @@ func main() {
 		if lp := strings.TrimSpace(os.Getenv("LOG_FILE")); lp != "" {
 			log.Printf("日志文件: %s（单文件上限 %d MB，保留 2 份）", lp, envInt("LOG_MAX_MB", 5))
 		}
+		log.Printf("扫描完成监听（同名覆盖检测）: 开  状态文件: %s", orDash(cfg.StateFile))
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("监听失败: %v", err)
 		}
