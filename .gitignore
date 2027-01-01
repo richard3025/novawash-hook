@@ -1,0 +1,15 @@
+# 本地部署配置（含令牌、路径、端口，只留在 NAS 上）
+docker-compose.yml
+docker-compose.*.yml
+.env
+.env.*
+
+# 运行数据与日志
+logs/
+镜像/
+
+# 本地编译产物
+novawash-hook
+novawash-hook-linux-*
+*.exe
+dist/
