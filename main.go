@@ -12,7 +12,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"log"
 	"mime/multipart"
@@ -31,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.1.1"
+const version = "v1.2.0"
 
 // ---------------- 配置 ----------------
 
@@ -858,25 +857,22 @@ func (s *server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	n := 200
 	if v := r.URL.Query().Get("lines"); v != "" {
-		if x, err := strconv.Atoi(v); err == nil && x > 0 && x <= 1000 {
+		if x, err := strconv.Atoi(v); err == nil && x > 0 && x <= logRingSize {
 			n = x
 		}
 	}
+	format := r.URL.Query().Get("format")
+	if (format == "html" || format == "json") && r.URL.Query().Get("lines") == "" {
+		n = logRingSize
+	}
 	lines := s.logs.Tail(n)
 
-	if r.URL.Query().Get("format") == "html" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		var b strings.Builder
-		b.WriteString("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5\">")
-		b.WriteString("<title>novawash-hook logs</title>")
-		b.WriteString("<style>body{background:#111;color:#ddd;font:13px/1.5 ui-monospace,Menlo,monospace;padding:16px}pre{white-space:pre-wrap}</style>")
-		b.WriteString("<pre>")
-		for _, ln := range lines {
-			b.WriteString(html.EscapeString(ln))
-			b.WriteString("\n")
-		}
-		b.WriteString("</pre>")
-		_, _ = w.Write([]byte(b.String()))
+	switch format {
+	case "html":
+		s.renderLogsHTML(w, lines)
+		return
+	case "json":
+		writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
 		return
 	}
 
@@ -917,7 +913,7 @@ func main() {
 		log.Fatal("缺少 BOT_TOKEN 或 CHAT_ID")
 	}
 
-	logs := newLogBuffer(500)
+	logs := newLogBuffer(logRingSize)
 	writers := []io.Writer{os.Stdout, logs}
 	var rot *rotateWriter
 	if lp := strings.TrimSpace(os.Getenv("LOG_FILE")); lp != "" {

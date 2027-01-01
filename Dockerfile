@@ -1,7 +1,7 @@
 # 多阶段构建：编译静态二进制 + 极简运行镜像（linux/amd64、linux/arm64）
 FROM golang:1.23-alpine AS build
 WORKDIR /src
-COPY go.mod main.go rotate.go scan.go ./
+COPY go.mod main.go rotate.go scan.go logpage.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/novawash-hook .
 
 FROM alpine:3.20

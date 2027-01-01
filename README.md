@@ -73,7 +73,17 @@ NovaEmby 洗版通知中继：接收 NovaEmby 的「媒体洗版」（`library.v
 
 - `POST /hook` — 接收 NovaEmby webhook
 - `GET /healthz` — 健康检查（含版本）
-- `GET /logs?token=...` — 网页日志
+- `GET /logs?token=...&format=html` — 可视化日志页面（见下）
+- `GET /logs?token=...&format=json` — 日志行 JSON（页面自动刷新用）
+- `GET /logs?token=...` — 纯文本日志
+
+### 日志页面（`format=html`）
+
+- 默认显示 **洗版记录**（`[sent]` 行），可切「原始日志」
+- 按级别上色：sent 绿 / warn 橙 / error 红 / skip 灰 / scan 暗
+- 原始日志里连续的 `[scan]` 扫描日志自动折叠成一组（可展开）
+- 搜索（剧名 / S01E05 / 时间）；每 5 秒自动拉取（`format=json`），可暂停 / 立即刷新
+- 内存环形缓冲 2000 行；更早的看日志文件
 
 ## 本地运行
 
