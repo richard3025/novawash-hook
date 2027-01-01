@@ -4,13 +4,14 @@ package main
 //
 // NovaEmby 的 library.version_changed 只在媒体源（文件名/路径）变化时触发。
 // 同名覆盖（路径不变、文件内容变了）只会让扫描把条目算成 updated，不会发洗版事件。
-// 这里订阅 library.scan_completed：扫描有增/改/删后，拉该库条目的 MediaSources 指纹
-// 跟上次的记录比对；指纹变了、路径没变 → 视为同名覆盖，补发一张洗版卡。
+// 这里订阅 library.scan_completed：扫描有增/改/删后，逐页拉该库条目的 MediaSources
+// 指纹跟上次的记录比对；指纹变了、路径没变 → 视为同名覆盖，补发一张洗版卡。
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
-	"encoding/hex"
+	"encoding/gob"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -97,8 +98,8 @@ type scanItem struct {
 
 // ---------------- 指纹 / 画质 ----------------
 
-// mediaFingerprint 把媒体源（大小/码率/时长/容器 + 每条流的编码/分辨率/动态范围/帧率等）压成一个 sha1。
-func mediaFingerprint(srcs []mediaSource) string {
+// mediaFingerprint 把媒体源（大小/码率/时长/容器 + 每条流的编码/分辨率/动态范围/帧率等）压成 128 位摘要。
+func mediaFingerprint(srcs []mediaSource) [16]byte {
 	h := sha1.New()
 	for i, m := range srcs {
 		fmt.Fprintf(h, "S%d|%d|%d|%d|%s|", i, m.Size, m.Bitrate, m.RunTimeTicks, m.Container)
@@ -109,18 +110,22 @@ func mediaFingerprint(srcs []mediaSource) string {
 		}
 		fmt.Fprint(h, "\n")
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	var out [16]byte
+	copy(out[:], h.Sum(nil)[:16])
+	return out
 }
 
-// pathHashOf 把所有媒体源的路径排序后求 hash，用来判断「路径/文件名有没有变」。
-func pathHashOf(srcs []mediaSource) string {
+// pathHashOf 把所有媒体源的路径排序后求 128 位摘要，用来判断「路径/文件名有没有变」。
+func pathHashOf(srcs []mediaSource) [16]byte {
 	paths := make([]string, 0, len(srcs))
 	for _, m := range srcs {
 		paths = append(paths, m.Path)
 	}
 	sort.Strings(paths)
 	sum := sha1.Sum([]byte(strings.Join(paths, "\n")))
-	return hex.EncodeToString(sum[:])
+	var out [16]byte
+	copy(out[:], sum[:16])
+	return out
 }
 
 func sourceSize(srcs []mediaSource) int64 {
@@ -205,15 +210,15 @@ func humanBitrate(n int64) string {
 	return fmt.Sprintf("%.1f Mbps", float64(n)/1e6)
 }
 
-// ---------------- 状态（持久化到 JSON） ----------------
+// ---------------- 状态（紧凑结构 + gob 持久化） ----------------
 
 type scanEntry struct {
-	Lib     string `json:"lib,omitempty"`
-	FP      string `json:"fp"`
-	PH      string `json:"ph"`
-	Q       string `json:"q,omitempty"`
-	Size    int64  `json:"size,omitempty"`
-	Bitrate int64  `json:"bitrate,omitempty"`
+	Lib     uint32   `json:"lib,omitempty"`
+	FP      [16]byte `json:"fp"`
+	PH      [16]byte `json:"ph"`
+	Q       string   `json:"q,omitempty"`
+	Size    int64    `json:"size,omitempty"`
+	Bitrate int64    `json:"bitrate,omitempty"`
 }
 
 type scanStore struct {
@@ -226,7 +231,7 @@ func defaultStateFile() string {
 		return p
 	}
 	if lp := strings.TrimSpace(os.Getenv("LOG_FILE")); lp != "" {
-		return filepath.Join(filepath.Dir(lp), "novawash-hook-state.json")
+		return filepath.Join(filepath.Dir(lp), "novawash-hook-state.gob")
 	}
 	return ""
 }
@@ -241,7 +246,7 @@ func newScanStore(path string) *scanStore {
 		return st
 	}
 	var e map[string]scanEntry
-	if err := json.Unmarshal(b, &e); err == nil && e != nil {
+	if err := gob.NewDecoder(bytes.NewReader(b)).Decode(&e); err == nil && e != nil {
 		st.entries = e
 	}
 	return st
@@ -251,12 +256,13 @@ func (st *scanStore) save() {
 	if st.path == "" {
 		return
 	}
-	b, err := json.Marshal(st.entries)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(st.entries); err != nil {
+		log.Printf("[warn] 编码扫描状态失败: %v", err)
 		return
 	}
 	tmp := st.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
 		log.Printf("[warn] 写入扫描状态失败: %v", err)
 		return
 	}
@@ -265,14 +271,14 @@ func (st *scanStore) save() {
 	}
 }
 
-// ---------------- 拉取媒体库条目 ----------------
+// ---------------- 拉取媒体库条目（逐页回调，不在内存里攒整个库） ----------------
 
-func (n *notifier) libraryItems(ctx context.Context, libID string) ([]scanItem, error) {
+func (n *notifier) walkLibraryItems(ctx context.Context, libID string, fn func(scanItem)) error {
 	if n.cfg.NovaURL == "" || n.cfg.NovaKey == "" {
-		return nil, fmt.Errorf("未配置 NOVA_URL / NOVA_KEY")
+		return fmt.Errorf("未配置 NOVA_URL / NOVA_KEY")
 	}
-	const page = 1000
-	var out []scanItem
+	const page = 500
+	total := 0
 	for start := 0; ; start += page {
 		q := url.Values{}
 		q.Set("ParentId", libID)
@@ -287,31 +293,34 @@ func (n *notifier) libraryItems(ctx context.Context, libID string) ([]scanItem, 
 		u := n.cfg.NovaURL + "/Items?" + q.Encode()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		resp, err := n.client.Do(req)
 		if err != nil {
-			return nil, err
+			return err
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
 		}
 		var data struct {
 			Items            []scanItem `json:"Items"`
 			TotalRecordCount int        `json:"TotalRecordCount"`
 		}
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-		}
-		decErr := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&data)
+		decErr := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&data)
 		resp.Body.Close()
 		if decErr != nil {
-			return nil, decErr
+			return decErr
 		}
-		out = append(out, data.Items...)
-		if len(data.Items) < page || (data.TotalRecordCount > 0 && len(out) >= data.TotalRecordCount) {
+		for _, it := range data.Items {
+			fn(it)
+		}
+		total += len(data.Items)
+		if len(data.Items) < page || (data.TotalRecordCount > 0 && total >= data.TotalRecordCount) {
 			break
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // seriesMeta 取剧集的评分 / 外部 ID（用于卡片上的 ⭐ 和 TMDB/IMDB）。
@@ -367,7 +376,7 @@ func (s *server) handleScanCompleted(w http.ResponseWriter, r *http.Request, p p
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "queued": true})
 }
 
-// processScan 拉该库条目，跟上次的指纹比对，发现「同名覆盖」就发洗版卡。
+// processScan 逐页拉该库条目，跟上次的指纹比对，发现「同名覆盖」就发洗版卡。
 func (s *server) processScan(libID, libName string) {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
@@ -375,27 +384,9 @@ func (s *server) processScan(libID, libName string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 
-	items, err := s.tg.libraryItems(ctx, libID)
-	if err != nil {
-		log.Printf("[scan] 拉取媒体库 %s(%s) 条目失败: %v", libName, libID, err)
-		return
-	}
-	if s.scan == nil {
-		return
-	}
+	libNum, _ := strconv.ParseUint(libID, 10, 32)
 
-	newEntries := make(map[string]scanEntry, len(items))
-	for _, it := range items {
-		newEntries[it.ID] = scanEntry{
-			Lib:     libID,
-			FP:      mediaFingerprint(it.MediaSources),
-			PH:      pathHashOf(it.MediaSources),
-			Q:       qualityFromSources(it.MediaSources),
-			Size:    sourceSize(it.MediaSources),
-			Bitrate: sourceBitrate(it.MediaSources),
-		}
-	}
-
+	newEntries := make(map[string]scanEntry, 512)
 	type candidate struct {
 		it  scanItem
 		old scanEntry
@@ -403,26 +394,41 @@ func (s *server) processScan(libID, libName string) {
 	}
 	var changed []candidate
 	baseline := 0
-	for _, it := range items {
-		cur := newEntries[it.ID]
+	total := 0
+
+	err := s.tg.walkLibraryItems(ctx, libID, func(it scanItem) {
+		total++
+		cur := scanEntry{
+			Lib:     uint32(libNum),
+			FP:      mediaFingerprint(it.MediaSources),
+			PH:      pathHashOf(it.MediaSources),
+			Q:       internQuality(qualityFromSources(it.MediaSources)),
+			Size:    sourceSize(it.MediaSources),
+			Bitrate: sourceBitrate(it.MediaSources),
+		}
+		newEntries[it.ID] = cur
 		old, ok := s.scan.entries[it.ID]
 		if !ok {
 			baseline++
-			continue
+			return
 		}
 		if old.FP == cur.FP {
-			continue
+			return
 		}
 		if old.PH != cur.PH {
 			// 路径/文件名变了 → 属于版本切换，NovaEmby 自己会发 version_changed，避免重复
-			continue
+			return
 		}
 		changed = append(changed, candidate{it: it, old: old, cur: cur})
+	})
+	if err != nil {
+		log.Printf("[scan] 拉取媒体库 %s(%s) 条目失败: %v", libName, libID, err)
+		return
 	}
 
 	removed := 0
 	for id, e := range s.scan.entries {
-		if e.Lib == libID {
+		if e.Lib == uint32(libNum) {
 			if _, ok := newEntries[id]; !ok {
 				delete(s.scan.entries, id)
 				removed++
@@ -436,16 +442,27 @@ func (s *server) processScan(libID, libName string) {
 
 	if len(changed) == 0 {
 		log.Printf("[scan] %s(%s): %d 条，无同名覆盖（新基线 %d，移除 %d）",
-			libName, libID, len(items), baseline, removed)
+			libName, libID, total, baseline, removed)
 		return
 	}
 	log.Printf("[scan] %s(%s): 发现 %d 条同名覆盖（共 %d 条，新基线 %d，移除 %d）",
-		libName, libID, len(changed), len(items), baseline, removed)
+		libName, libID, len(changed), total, baseline, removed)
 
 	now := time.Now()
 	for _, c := range changed {
 		s.sendScanCard(ctx, c.it, c.old, c.cur, now)
 	}
+}
+
+// 画质文字字符串会大量重复，做一次 intern 省内存。
+var qualityIntern = map[string]string{}
+
+func internQuality(q string) string {
+	if v, ok := qualityIntern[q]; ok {
+		return v
+	}
+	qualityIntern[q] = q
+	return q
 }
 
 func (s *server) sendScanCard(ctx context.Context, it scanItem, old, cur scanEntry, now time.Time) {

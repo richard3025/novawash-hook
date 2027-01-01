@@ -31,7 +31,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.1.0"
+const version = "v1.1.1"
 
 // ---------------- 配置 ----------------
 
