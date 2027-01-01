@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.2.0"
+const version = "v1.3.0"
 
 // ---------------- 配置 ----------------
 
@@ -684,6 +684,8 @@ type server struct {
 
 	scan   *scanStore
 	scanMu sync.Mutex
+
+	started time.Time
 }
 
 func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
@@ -761,7 +763,7 @@ func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
 				log.Printf("[error] 延迟发送失败: %v", err)
 				return
 			}
-			log.Printf("[sent+%s] 共 %d 条，首条: %s", s.cfg.Delay, len(captions), headLine(captions[0]))
+			logSent("sent+"+s.cfg.Delay.String(), captions)
 		}()
 		log.Printf("[queued] 延迟 %s 后发送 %d 条: %s", s.cfg.Delay, len(captions), headLine(captions[0]))
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -775,8 +777,22 @@ func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	log.Printf("[sent] 共 %d 条，首条: %s", len(captions), headLine(captions[0]))
+	logSent("sent", captions)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(captions)})
+}
+
+// logSent 把发送成功的 caption 写入日志（供 /logs 页面解析成洗版记录）。
+// 单条：一行完整 caption；多条：第一条带「共 N 条」前缀，其余各一行。
+func logSent(tag string, captions []string) {
+	flat := func(c string) string { return strings.ReplaceAll(c, "\n", " / ") }
+	if len(captions) == 1 {
+		log.Printf("[%s] %s", tag, flat(captions[0]))
+		return
+	}
+	log.Printf("[%s] 共 %d 条，首条: %s", tag, len(captions), flat(captions[0]))
+	for _, c := range captions[1:] {
+		log.Printf("[%s] %s", tag, flat(c))
+	}
 }
 
 // buildCaptions 根据 BATCH_MODE 生成一条汇总或每集一条
@@ -890,6 +906,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"heap_mb":    float64(m.HeapAlloc) / 1024 / 1024,
 		"sys_mb":     float64(m.Sys) / 1024 / 1024,
 		"goroutines": runtime.NumGoroutine(),
+		"uptime_sec": int64(time.Since(s.started).Seconds()),
 	})
 }
 
@@ -932,11 +949,12 @@ func main() {
 	}
 
 	s := &server{
-		cfg:   cfg,
-		dedup: newDeduper(cfg.Dedupe),
-		tg:    &notifier{cfg: cfg, client: newHTTPClient(cfg.ProxyURL, 30*time.Second)},
-		logs:  logs,
-		scan:  newScanStore(cfg.StateFile),
+		cfg:     cfg,
+		dedup:   newDeduper(cfg.Dedupe),
+		tg:      &notifier{cfg: cfg, client: newHTTPClient(cfg.ProxyURL, 30*time.Second)},
+		logs:    logs,
+		scan:    newScanStore(cfg.StateFile),
+		started: time.Now(),
 	}
 
 	mux := http.NewServeMux()

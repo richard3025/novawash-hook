@@ -11,9 +11,7 @@ import (
 // logRingSize 是内存里保留的日志行数（/logs 页面读这个环形缓冲）。
 const logRingSize = 2000
 
-// renderLogsHTML 渲染 /logs 的可视化页面：
-// 默认只看「洗版记录」（[sent] 行），可切「原始日志」；级别上色、扫描日志折叠；
-// 前端定时用 ?format=json 拉取新日志（可暂停 / 手动刷新）。
+// renderLogsHTML 渲染 /logs 的可视化仪表盘页面。
 func (s *server) renderLogsHTML(w http.ResponseWriter, lines []string) {
 	data, err := json.Marshal(lines)
 	if err != nil {
@@ -32,34 +30,75 @@ const logPageHTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>novawash-hook · 洗版记录</title>
+<title>novawash-hook · 洗版通知中心</title>
 <style>
-:root{color-scheme:dark;--bg:#0b0f14;--panel:#121820;--border:#223041;--fg:#dbe6f1;--dim:#7d8fa3;--accent:#58a6ff;--green:#3fb950;--orange:#d29922;--red:#f85149}
+:root{color-scheme:dark;--bg:#070b11;--panel:#101823;--panel2:#0b121b;--line:#1e2d3f;--fg:#e6eef7;--dim:#7f93a8;--accent:#58a6ff;--accent2:#a371f7;--green:#3fb950;--orange:#d29922;--red:#f85149;--cyan:#39c5cf}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px 12px;flex-wrap:wrap}
-h1{margin:0;font-size:19px;letter-spacing:.2px}
-.sub{color:var(--dim);font-size:12px;margin-top:2px}
-.ver{color:var(--accent);font-family:ui-monospace,Menlo,monospace}
-.stats{color:var(--dim);font-size:12px;display:flex;gap:14px;flex-wrap:wrap}
-.stats b{color:var(--fg);font-weight:600}
-.toolbar{display:flex;align-items:center;gap:10px;padding:10px 22px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap;position:sticky;top:0;z-index:2}
-.tabs{display:flex;gap:6px}
-.tab{background:transparent;color:var(--dim);border:1px solid transparent;border-radius:7px;padding:5px 10px;font:inherit;cursor:pointer}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-20% -10%;z-index:-1;pointer-events:none;background:
+  radial-gradient(45% 45% at 12% 0%,rgba(88,166,255,.20),transparent 70%),
+  radial-gradient(40% 40% at 95% 5%,rgba(163,113,247,.18),transparent 70%),
+  radial-gradient(35% 35% at 50% 100%,rgba(57,197,207,.08),transparent 70%)}
+.wrap{max-width:1280px;margin:0 auto;padding:26px 24px 44px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;background:linear-gradient(135deg,rgba(88,166,255,.25),rgba(163,113,247,.25));border:1px solid rgba(88,166,255,.35);box-shadow:0 0 28px rgba(88,166,255,.18)}
+h1{margin:0;font-size:22px;letter-spacing:.2px;font-weight:700}
+.tagline{margin:3px 0 0;color:var(--dim);font-size:12.5px}
+.hero-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(16,24,35,.8);font-size:12px;color:var(--dim);white-space:nowrap}
+.pill.ok{color:var(--green);border-color:rgba(63,185,80,.35);background:rgba(63,185,80,.08)}
+.pill.bad{color:var(--red);border-color:rgba(248,81,73,.35);background:rgba(248,81,73,.08)}
+.pill.version{color:var(--accent);font-family:ui-monospace,Menlo,monospace}
+.btn{display:inline-flex;align-items:center;gap:6px;background:#182636;color:var(--fg);border:1px solid var(--line);border-radius:9px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent);background:#1c3048}
+.btn.ghost{background:transparent}
+.btn.spin{opacity:.55}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0 18px}
+.kpi{background:linear-gradient(180deg,rgba(19,29,42,.92),rgba(12,19,28,.92));border:1px solid var(--line);border-radius:15px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.kpi-label{font-size:12px;color:var(--dim)}
+.kpi-value{font-size:26px;font-weight:700;letter-spacing:.3px;font-variant-numeric:tabular-nums}
+.kpi-hint{font-size:11.5px;color:var(--dim);min-height:17px}
+.tabs{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-bottom:0;flex-wrap:wrap}
+.tab{background:transparent;color:var(--dim);border:none;border-bottom:2px solid transparent;padding:9px 12px;font:inherit;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.15s}
 .tab:hover{color:var(--fg)}
-.tab.active{color:var(--fg);background:#1b2735;border-color:#2b4057}
-.cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:#1b2735;color:var(--dim);font:11px/1.6 ui-monospace,Menlo,monospace;margin-left:3px}
+.tab.active{color:var(--fg);border-bottom-color:var(--accent)}
+.cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:9px;background:#1a2a3c;color:var(--dim);font:11px/1.65 ui-monospace,Menlo,monospace}
 .tab.active .cnt{color:var(--accent)}
-#search{flex:1;min-width:160px;background:#0c1219;color:var(--fg);border:1px solid var(--border);border-radius:7px;padding:6px 9px;font:inherit;outline:none}
-#search:focus{border-color:var(--accent)}
-.actions{display:flex;align-items:center;gap:8px}
-.state{color:var(--dim);font-size:12px;white-space:nowrap}
-.btn{background:#1b2735;color:var(--fg);border:1px solid var(--border);border-radius:7px;padding:5px 10px;font:inherit;cursor:pointer;white-space:nowrap}
-.btn:hover{border-color:var(--accent)}
-main{padding:14px 22px 30px;max-width:1500px}
-.logline{display:flex;gap:12px;padding:4px 8px;border-radius:6px;font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.refresh-note{margin-left:auto;color:var(--dim);font-size:12px;padding:6px 0}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
+input[type=search]{flex:1;min-width:170px;max-width:420px;background:rgba(10,16,24,.9);color:var(--fg);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font:inherit;font-size:13px;outline:none}
+input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88,166,255,.12)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;transition:.15s}
+.chip:hover{color:var(--fg)}
+.chip.active{color:#0b1624;background:linear-gradient(135deg,#7cc4ff,#a8c6ff);border-color:transparent;font-weight:600}
+.empty{padding:48px 12px;text-align:center;color:var(--dim);font-size:13px}
+.empty b{display:block;color:var(--fg);font-size:15px;margin-bottom:6px}
+.sentlist{display:flex;flex-direction:column;gap:10px}
+.sent-card{display:flex;gap:14px;background:linear-gradient(180deg,rgba(18,28,41,.95),rgba(11,18,27,.95));border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:13px;padding:12px 14px;transition:.15s}
+.sent-card:hover{border-color:rgba(88,166,255,.45);transform:translateY(-1px)}
+.sent-card.type-movie{border-left-color:var(--accent2)}
+.sent-card.type-series{border-left-color:var(--cyan)}
+.sent-card.same{border-left-color:var(--orange)}
+.sent-time{flex:0 0 56px;text-align:center;font-family:ui-monospace,Menlo,monospace;color:var(--dim);padding-top:2px}
+.sent-time .sd{display:block;font-size:11px}
+.sent-time .st{display:block;font-size:12px;color:var(--fg)}
+.sent-body{min-width:0;flex:1}
+.sent-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.sent-title{font-size:14px;font-weight:600;word-break:break-word}
+.badge{font-size:10.5px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.type-badge{color:var(--accent);border-color:rgba(88,166,255,.3);background:rgba(88,166,255,.08)}
+.type-movie .type-badge{color:var(--accent2);border-color:rgba(163,113,247,.35);background:rgba(163,113,247,.08)}
+.same-badge{color:var(--orange);border-color:rgba(210,153,34,.35);background:rgba(210,153,34,.08)}
+.count-badge{color:var(--dim)}
+.sent-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip-detail{font-size:11.5px;color:#a9bdcf;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.rawlist{display:flex;flex-direction:column;gap:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+.logline{display:flex;gap:10px;padding:4px 8px;border-radius:6px;white-space:pre-wrap;word-break:break-word}
 .logline:hover{background:rgba(88,166,255,.07)}
-.ts{color:var(--dim);flex:0 0 auto;white-space:nowrap}
+.ts{color:var(--dim);flex:0 0 auto;white-space:nowrap;font-size:12px}
 .msg{min-width:0}
 .lvl-sent .msg{color:var(--green)}
 .lvl-warn .msg{color:var(--orange)}
@@ -67,42 +106,93 @@ main{padding:14px 22px 30px;max-width:1500px}
 .lvl-skip .msg{color:var(--dim)}
 .lvl-scan .msg{color:#5c6d7e}
 .lvl-queued .msg{color:var(--accent)}
-.sentlist .logline{background:var(--panel);border:1px solid var(--border);margin-bottom:6px;padding:8px 10px}
-.empty{padding:42px 8px;color:var(--dim);text-align:center;font-size:13px}
-.scangroup{margin:4px 0;border-left:2px solid var(--border);padding-left:8px}
+.scangroup{margin:4px 0;border-left:2px solid var(--line);padding-left:8px}
 .scangroup>summary{cursor:pointer;color:var(--dim);font-size:12px;padding:3px 0;user-select:none}
 .scangroup[open]>summary{color:var(--fg);margin-bottom:3px}
-.foot{color:var(--dim);font-size:12px;padding:0 22px 24px}
+.rawcount{color:var(--dim);font-size:12px}
+.foot{color:var(--dim);font-size:12px;margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:820px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:18px 14px 30px}.sent-card{flex-direction:column;gap:6px}.sent-time{display:flex;gap:8px;text-align:left;flex:none}}
 </style>
 </head>
 <body>
-<header class="top">
-  <div>
-    <h1>novawash-hook</h1>
-    <div class="sub">洗版通知日志 · <span class="ver">{{VERSION}}</span></div>
-  </div>
-  <div class="stats" id="stats"></div>
-</header>
-<div class="toolbar">
-  <div class="tabs">
-    <button class="tab active" id="tab-sent">洗版记录<span class="cnt" id="c-sent">0</span></button>
-    <button class="tab" id="tab-raw">原始日志<span class="cnt" id="c-raw">0</span></button>
-  </div>
-  <input id="search" type="search" placeholder="搜索：剧名 / S01E05 / 时间">
-  <div class="actions">
-    <span class="state" id="refresh-state">自动刷新 5s</span>
-    <button class="btn" id="btn-pause">暂停</button>
-    <button class="btn" id="btn-refresh">立即刷新</button>
-  </div>
+<div class="wrap">
+  <header class="hero">
+    <div class="brand">
+      <div class="logo">🔄</div>
+      <div>
+        <h1>novawash-hook</h1>
+        <p class="tagline">NovaEmby 洗版通知 · 日志中心</p>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <span class="pill" id="health-pill">● 检查中</span>
+      <span class="pill version">{{VERSION}}</span>
+      <button class="btn ghost" id="btn-refresh">↻ 刷新</button>
+      <button class="btn" id="btn-pause">⏸ 暂停刷新</button>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><span class="kpi-label">已发送洗版</span><span class="kpi-value" id="kpi-sent">0</span><span class="kpi-hint">内存日志内</span></div>
+    <div class="kpi"><span class="kpi-label">今日发送</span><span class="kpi-value" id="kpi-today">0</span><span class="kpi-hint" id="kpi-today-date"></span></div>
+    <div class="kpi"><span class="kpi-label">警告 / 错误</span><span class="kpi-value" id="kpi-issues">0</span><span class="kpi-hint">warn + error 行</span></div>
+    <div class="kpi"><span class="kpi-label">运行内存</span><span class="kpi-value" id="kpi-mem">—</span><span class="kpi-hint" id="kpi-uptime">…</span></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="sent">🔄 洗版记录 <span class="cnt" id="c-sent">0</span></button>
+    <button class="tab" data-tab="raw">📜 原始日志 <span class="cnt" id="c-raw">0</span></button>
+    <span class="refresh-note" id="refresh-note">自动刷新 · 每 5 秒</span>
+  </nav>
+
+  <section id="panel-sent">
+    <div class="toolbar">
+      <input type="search" id="search-sent" placeholder="搜索：剧名 / S01E05 / 时间">
+      <div class="chips" id="sent-filters">
+        <button class="chip active" data-filter="all">全部</button>
+        <button class="chip" data-filter="series">剧集</button>
+        <button class="chip" data-filter="movie">电影</button>
+        <button class="chip" data-filter="same">同名覆盖</button>
+      </div>
+    </div>
+    <div id="sent-list" class="sentlist"></div>
+  </section>
+
+  <section id="panel-raw" hidden>
+    <div class="toolbar">
+      <input type="search" id="search-raw" placeholder="搜索日志…">
+      <div class="chips" id="raw-filters">
+        <button class="chip active" data-filter="all">全部</button>
+        <button class="chip" data-filter="sent">已发送</button>
+        <button class="chip" data-filter="warn">警告</button>
+        <button class="chip" data-filter="error">错误</button>
+        <button class="chip" data-filter="skip">跳过</button>
+        <button class="chip" data-filter="scan">扫描</button>
+      </div>
+      <span class="rawcount" id="raw-count"></span>
+    </div>
+    <div id="raw-list" class="rawlist"></div>
+  </section>
+
+  <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 novawash-hook.log / .log.1</footer>
 </div>
-<main id="view"></main>
-<div class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）；更早的记录见服务器上的 novawash-hook.log / .log.1</div>
 <script>
 const LINES = /*__LINES__*/;
 let parsed = [];
 let tab = 'sent';
-let q = '';
+let sentFilter = 'all';
+let rawFilter = 'all';
+let sentQ = '';
+let rawQ = '';
 let auto = true;
+let busy = false;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
 
 function classify(line) {
   const m = line.match(/^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})\s([\s\S]*)$/);
@@ -123,29 +213,94 @@ function classify(line) {
 
 function parseAll(lines) { parsed = lines.map(classify); }
 
-function makeLine(p) {
-  const row = document.createElement('div');
-  row.className = 'logline lvl-' + p.level;
-  const t = document.createElement('span');
-  t.className = 'ts'; t.textContent = p.ts;
-  const m = document.createElement('span');
-  m.className = 'msg'; m.textContent = p.msg;
-  row.appendChild(t); row.appendChild(m);
-  return row;
+function parseSent(p) {
+  let s = p.msg.replace(/^\[[^\]]+\]\s*/, '');
+  let same = false;
+  const prefix = '(同名覆盖) ';
+  if (s.indexOf(prefix) === 0) { same = true; s = s.slice(prefix.length); }
+  let count = 0;
+  const m = s.match(/^共\s*(\d+)\s*条，首条:\s*([\s\S]*)$/);
+  if (m) { count = parseInt(m[1], 10); s = m[2]; }
+  const parts = s.split(' / ');
+  const title = parts.shift() || '';
+  let type = 'other';
+  if (title.indexOf('剧集') >= 0) type = 'series';
+  else if (title.indexOf('电影') >= 0) type = 'movie';
+  return {title: title, parts: parts, same: same, count: count, type: type};
 }
 
-function matches(p) {
+function makeSentCard(p, s) {
+  const card = el('article', 'sent-card type-' + s.type + (s.same ? ' same' : ''));
+  const tm = p.ts.match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}:\d{2}:\d{2})$/);
+  const time = el('div', 'sent-time');
+  if (tm) {
+    time.appendChild(el('span', 'sd', tm[2] + '/' + tm[3]));
+    time.appendChild(el('span', 'st', tm[4]));
+  } else {
+    time.textContent = p.ts;
+  }
+  card.appendChild(time);
+
+  const body = el('div', 'sent-body');
+  const head = el('div', 'sent-head');
+  const typeName = s.type === 'series' ? '剧集' : (s.type === 'movie' ? '电影' : '其他');
+  head.appendChild(el('span', 'badge type-badge', typeName));
+  head.appendChild(el('span', 'sent-title', s.title));
+  if (s.same) head.appendChild(el('span', 'badge same-badge', '同名覆盖'));
+  if (s.count > 1) head.appendChild(el('span', 'badge count-badge', '共 ' + s.count + ' 条'));
+  body.appendChild(head);
+
+  if (s.parts.length) {
+    const chips = el('div', 'sent-chips');
+    for (let i = 0; i < s.parts.length; i++) {
+      if (!s.parts[i]) continue;
+      chips.appendChild(el('span', 'chip-detail', s.parts[i]));
+    }
+    body.appendChild(chips);
+  }
+  card.appendChild(body);
+  return card;
+}
+
+function matches(p, q) {
   if (!q) return true;
   return p.msg.toLowerCase().indexOf(q) >= 0 || p.ts.indexOf(q) >= 0;
 }
 
-function emptyMsg(view, text) {
-  const d = document.createElement('div');
-  d.className = 'empty'; d.textContent = text;
-  view.appendChild(d);
+function emptyBox(box, title, sub) {
+  const e = el('div', 'empty');
+  e.appendChild(el('b', '', title));
+  if (sub) e.appendChild(document.createTextNode(sub));
+  box.appendChild(e);
 }
 
-function renderRaw(view, list) {
+function renderSent() {
+  const box = document.getElementById('sent-list');
+  box.textContent = '';
+  let list = parsed.filter(function (p) { return p.level === 'sent'; });
+  list = list.map(function (p) { return {p: p, s: parseSent(p)}; });
+  if (sentFilter === 'series') list = list.filter(function (x) { return x.s.type === 'series'; });
+  else if (sentFilter === 'movie') list = list.filter(function (x) { return x.s.type === 'movie'; });
+  else if (sentFilter === 'same') list = list.filter(function (x) { return x.s.same; });
+  if (sentQ) list = list.filter(function (x) { return matches(x.p, sentQ); });
+
+  if (!list.length) {
+    if (parsed.some(function (p) { return p.level === 'sent'; })) emptyBox(box, '没有匹配的洗版记录', '换个关键词或筛选试试');
+    else emptyBox(box, '还没有洗版记录', '内存日志里没有 [sent] 行；可切到「原始日志」查看全部');
+    return;
+  }
+  for (let i = 0; i < list.length; i++) box.appendChild(makeSentCard(list[i].p, list[i].s));
+}
+
+function renderRaw() {
+  const box = document.getElementById('raw-list');
+  box.textContent = '';
+  let list = parsed;
+  if (rawFilter !== 'all') list = list.filter(function (p) { return p.level === rawFilter; });
+  if (rawQ) list = list.filter(function (p) { return matches(p, rawQ); });
+  document.getElementById('raw-count').textContent = list.length + ' 行';
+  if (!list.length) { emptyBox(box, '没有匹配的日志', ''); return; }
+
   let i = 0;
   while (i < list.length) {
     const p = list[i];
@@ -156,55 +311,98 @@ function renderRaw(view, list) {
       d.className = 'scangroup';
       const s = document.createElement('summary');
       let range = '';
-      if (list[i].ts && list[j-1].ts) range = ' · ' + list[i].ts.slice(11) + '–' + list[j-1].ts.slice(11);
+      if (list[i].ts && list[j - 1].ts) range = ' · ' + list[i].ts.slice(11) + '–' + list[j - 1].ts.slice(11);
       s.textContent = '扫描日志 × ' + (j - i) + range;
       d.appendChild(s);
-      for (let k = i; k < j; k++) d.appendChild(makeLine(list[k]));
-      view.appendChild(d);
+      for (let k = i; k < j; k++) d.appendChild(makeLogRow(list[k]));
+      box.appendChild(d);
       i = j;
     } else {
-      view.appendChild(makeLine(p));
+      box.appendChild(makeLogRow(p));
       i++;
     }
   }
 }
 
+function makeLogRow(p) {
+  const row = el('div', 'logline lvl-' + p.level);
+  row.appendChild(el('span', 'ts', p.ts));
+  row.appendChild(el('span', 'msg', p.msg));
+  return row;
+}
+
 function render() {
-  const view = document.getElementById('view');
-  view.textContent = '';
-  const all = parsed.filter(matches);
-  const sent = all.filter(function (p) { return p.level === 'sent'; });
-
-  const totalSent = parsed.filter(function (p) { return p.level === 'sent'; }).length;
-  const totalWarn = parsed.filter(function (p) { return p.level === 'warn'; }).length;
-  const totalErr = parsed.filter(function (p) { return p.level === 'error'; }).length;
-  document.getElementById('c-sent').textContent = String(totalSent);
+  const sent = parsed.filter(function (p) { return p.level === 'sent'; });
+  const warns = parsed.filter(function (p) { return p.level === 'warn'; });
+  const errs = parsed.filter(function (p) { return p.level === 'error'; });
+  document.getElementById('c-sent').textContent = String(sent.length);
   document.getElementById('c-raw').textContent = String(parsed.length);
-  document.getElementById('stats').textContent = '日志 ' + parsed.length + ' 行 · 已发送 ' + totalSent + ' · 警告 ' + totalWarn + ' · 错误 ' + totalErr;
+  document.getElementById('kpi-sent').textContent = String(sent.length);
+  document.getElementById('kpi-issues').textContent = String(warns.length + errs.length);
 
-  if (tab === 'sent') {
-    view.className = 'sentlist';
-    if (!sent.length) {
-      emptyMsg(view, q ? '没有匹配的洗版记录' : '还没有洗版记录（内存日志里没有 [sent] 行）。可切到「原始日志」查看全部。');
-      return;
-    }
-    for (let i = 0; i < sent.length; i++) view.appendChild(makeLine(sent[i]));
-  } else {
-    view.className = '';
-    if (!all.length) { emptyMsg(view, q ? '没有匹配的日志' : '暂无日志'); return; }
-    renderRaw(view, all);
-  }
+  const now = new Date();
+  const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+  const todayStr = now.getFullYear() + '/' + pad(now.getMonth() + 1) + '/' + pad(now.getDate());
+  document.getElementById('kpi-today').textContent = String(sent.filter(function (p) { return p.ts.indexOf(todayStr) === 0; }).length);
+  document.getElementById('kpi-today-date').textContent = todayStr;
+
+  renderSent();
+  renderRaw();
+}
+
+function switchTab(t) {
+  tab = t;
+  document.querySelectorAll('.tab').forEach(function (b) {
+    b.classList.toggle('active', b.getAttribute('data-tab') === t);
+  });
+  document.getElementById('panel-sent').hidden = (t !== 'sent');
+  document.getElementById('panel-raw').hidden = (t !== 'raw');
 }
 
 function setAutoState() {
-  document.getElementById('refresh-state').textContent = auto ? '自动刷新 5s' : '已暂停';
-  document.getElementById('btn-pause').textContent = auto ? '暂停' : '继续';
+  document.getElementById('refresh-note').textContent = auto ? '自动刷新 · 每 5 秒' : '已暂停自动刷新';
+  document.getElementById('btn-pause').textContent = auto ? '⏸ 暂停刷新' : '▶ 继续刷新';
 }
 
-let busy = false;
+function fmtUptime(sec) {
+  if (sec === undefined || sec === null) return '';
+  sec = Math.floor(sec);
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (d > 0) return d + ' 天 ' + h + ' 小时';
+  if (h > 0) return h + ' 小时 ' + m + ' 分';
+  return m + ' 分';
+}
+
+async function refreshHealth() {
+  try {
+    const r = await fetch('/healthz', {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const pill = document.getElementById('health-pill');
+    if (d.ok) {
+      pill.textContent = '● 运行正常';
+      pill.classList.add('ok');
+      document.getElementById('kpi-mem').textContent = (Number(d.heap_mb) || 0).toFixed(1) + ' MB';
+      let hint = '协程 ' + (d.goroutines || '?');
+      if (d.uptime_sec !== undefined) hint += ' · 已运行 ' + fmtUptime(d.uptime_sec);
+      document.getElementById('kpi-uptime').textContent = hint;
+    } else {
+      pill.textContent = '● 异常';
+      pill.classList.add('bad');
+    }
+  } catch (e) {
+    const pill = document.getElementById('health-pill');
+    pill.textContent = '● 离线';
+    pill.classList.add('bad');
+  }
+}
+
 async function load() {
   if (busy) return;
   busy = true;
+  document.getElementById('btn-refresh').classList.add('spin');
   try {
     const u = new URL(location.href);
     u.searchParams.set('format', 'json');
@@ -212,31 +410,43 @@ async function load() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     if (Array.isArray(d.lines)) { parseAll(d.lines); render(); }
+    await refreshHealth();
   } catch (e) {
-    document.getElementById('refresh-state').textContent = '刷新失败: ' + e.message;
+    document.getElementById('refresh-note').textContent = '刷新失败: ' + e.message;
     return;
   } finally {
     busy = false;
+    document.getElementById('btn-refresh').classList.remove('spin');
   }
   setAutoState();
 }
 
-document.getElementById('tab-sent').addEventListener('click', function () {
-  tab = 'sent'; this.classList.add('active'); document.getElementById('tab-raw').classList.remove('active'); render();
+document.querySelectorAll('.tab').forEach(function (b) {
+  b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
 });
-document.getElementById('tab-raw').addEventListener('click', function () {
-  tab = 'raw'; this.classList.add('active'); document.getElementById('tab-sent').classList.remove('active'); render();
+document.getElementById('search-sent').addEventListener('input', function (e) { sentQ = e.target.value.trim().toLowerCase(); renderSent(); });
+document.getElementById('search-raw').addEventListener('input', function (e) { rawQ = e.target.value.trim().toLowerCase(); renderRaw(); });
+document.getElementById('sent-filters').addEventListener('click', function (e) {
+  const b = e.target.closest('.chip'); if (!b) return;
+  sentFilter = b.getAttribute('data-filter');
+  this.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('active', c === b); });
+  renderSent();
 });
-document.getElementById('search').addEventListener('input', function (e) {
-  q = e.target.value.trim().toLowerCase(); render();
+document.getElementById('raw-filters').addEventListener('click', function (e) {
+  const b = e.target.closest('.chip'); if (!b) return;
+  rawFilter = b.getAttribute('data-filter');
+  this.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('active', c === b); });
+  renderRaw();
 });
 document.getElementById('btn-pause').addEventListener('click', function () { auto = !auto; setAutoState(); });
 document.getElementById('btn-refresh').addEventListener('click', function () { load(); });
 setInterval(function () { if (auto) load(); }, 5000);
+setInterval(refreshHealth, 30000);
 
 parseAll(LINES);
 render();
 setAutoState();
+refreshHealth();
 </script>
 </body>
 </html>`
