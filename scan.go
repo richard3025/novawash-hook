@@ -281,7 +281,7 @@ func defaultStateFile() string {
 		return p
 	}
 	if lp := strings.TrimSpace(os.Getenv("LOG_FILE")); lp != "" {
-		return filepath.Join(filepath.Dir(lp), "novawash-hook-state.gob")
+		return filepath.Join(filepath.Dir(lp), "washook-state.gob")
 	}
 	return ""
 }

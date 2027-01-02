@@ -9,8 +9,8 @@ import (
 
 // rotateWriter 按大小滚动写日志：
 //
-//	novawash-hook.log      当前文件
-//	novawash-hook.log.1    上一份
+//	washook.log      当前文件
+//	washook.log.1    上一份
 //
 // 当前文件写满 maxSize 后：删除 .1，把当前重命名为 .1，再新建当前文件。
 // 因此磁盘占用上限 = 2 * maxSize，永远保留最新的 2 * maxSize。
@@ -86,7 +86,7 @@ func (w *rotateWriter) rotateLocked() error {
 		w.file = nil
 	}
 	backup := w.path + ".1"
-	_ = os.Remove(backup)                 // 丢弃最旧的一份
+	_ = os.Remove(backup) // 丢弃最旧的一份
 	if err := os.Rename(w.path, backup); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("rename log: %w", err)
 	}

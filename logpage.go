@@ -30,7 +30,7 @@ const logPageHTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script>(function(){try{var t=localStorage.getItem('novawash-theme');if(t!=='light'&&t!=='dark'&&t!=='system'){t='system';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='system';}})();</script>
+<script>(function(){try{var t=localStorage.getItem('washook-theme')||localStorage.getItem('novawash-theme');if(t!=='light'&&t!=='dark'){t=null;}if(t){localStorage.setItem('washook-theme',t);}document.documentElement.dataset.theme=t||'light';}catch(e){document.documentElement.dataset.theme='light';}})();</script>
 <title>Washook · 洗版通知中心</title>
 <link rel="icon" type="image/png" href="/logo.png">
 <style>
@@ -317,7 +317,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 
     </div>
 
-    <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 novawash-hook.log / .log.1</footer>
+    <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 washook.log / .log.1</footer>
   </main>
 </div>
 <script>
@@ -603,7 +603,7 @@ document.getElementById('btn-refresh').addEventListener('click', function () { l
 setInterval(function () { if (auto) load(); }, 5000);
 setInterval(refreshHealth, 30000);
 
-const THEME_KEY = 'novawash-theme';
+const THEME_KEY = 'washook-theme';
 const themeBtn = document.getElementById('theme-btn');
 const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 function currentTheme() {

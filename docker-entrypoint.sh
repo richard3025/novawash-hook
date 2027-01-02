@@ -8,7 +8,7 @@ PUID="${PUID:-0}"
 PGID="${PGID:-0}"
 
 if [ "$PUID" = "0" ]; then
-    exec /usr/local/bin/novawash-hook
+    exec /usr/local/bin/washook
 fi
 
 # 建立/修正运行用户
@@ -23,8 +23,8 @@ if ! getent passwd "$PUID" >/dev/null 2>&1; then
 fi
 
 # 日志目录归属，避免 permission denied
-LOG_DIR="$(dirname "${LOG_FILE:-/logs/novawash-hook.log}")"
+LOG_DIR="$(dirname "${LOG_FILE:-/logs/washook.log}")"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 chown -R "$PUID:$PGID" "$LOG_DIR" 2>/dev/null || true
 
-exec su-exec "$PUID:$PGID" /usr/local/bin/novawash-hook
+exec su-exec "$PUID:$PGID" /usr/local/bin/washook
