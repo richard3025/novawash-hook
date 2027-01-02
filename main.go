@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.4"
+const version = "v1.3.5"
 
 // ---------------- 配置 ----------------
 
@@ -49,6 +49,7 @@ type config struct {
 	SplitMax          int
 	SkipNoCompare     bool
 	ScanSyncMediaInfo bool
+	CD2Root           string
 	StateFile         string
 }
 
@@ -68,6 +69,7 @@ func loadConfig() config {
 		BatchMode:         strings.ToLower(strings.TrimSpace(envOr("BATCH_MODE", "auto"))),
 		SplitMax:          envInt("BATCH_SPLIT_MAX", 10),
 		ScanSyncMediaInfo: envBool("SCAN_SYNC_MEDIAINFO", true),
+		CD2Root:           strings.TrimRight(strings.TrimSpace(envOr("CD2_ROOT", "/CloudNAS/CloudDrive")), "/"),
 		StateFile:         defaultStateFile(),
 	}
 	return c
@@ -698,6 +700,9 @@ type server struct {
 	// mediaClient 用于调用 NovaEmby 的按需媒体信息探测（ffprobe 可能较慢，超时比普通 API 长）。
 	mediaClient *http.Client
 
+	// cd2Queue 缓冲 CloudDrive2 文件变动事件，由 cd2Worker 异步处理。
+	cd2Queue chan string
+
 	started time.Time
 }
 
@@ -968,6 +973,7 @@ func main() {
 		logs:        logs,
 		scan:        newScanStore(cfg.StateFile),
 		mediaClient: newHTTPClient(cfg.ProxyURL, 180*time.Second),
+		cd2Queue:    make(chan string, 64),
 		started:     time.Now(),
 	}
 
@@ -975,6 +981,11 @@ func main() {
 	mux.HandleFunc("/hook", s.handleHook)
 	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/logs", s.handleLogs)
+	mux.HandleFunc("/cd2-webhook", s.handleCD2Webhook)
+
+	for i := 0; i < 2; i++ {
+		go s.cd2Worker()
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Listen,
@@ -993,6 +1004,7 @@ func main() {
 			log.Printf("日志文件: %s（单文件上限 %d MB，保留 2 份）", lp, envInt("LOG_MAX_MB", 5))
 		}
 		log.Printf("扫描完成监听（同名覆盖检测）: 开  状态文件: %s  按需探测: %v", orDash(cfg.StateFile), cfg.ScanSyncMediaInfo)
+		log.Printf("CD2 webhook 触发: /cd2-webhook  CD2_ROOT=%s（用 AUTH_TOKEN 鉴权）", orDash(cfg.CD2Root))
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("监听失败: %v", err)
 		}

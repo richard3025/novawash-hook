@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -660,9 +661,15 @@ func (s *server) probeDeferredCandidate(c scanCandidate) bool {
 }
 
 // 画质文字字符串会大量重复，做一次 intern 省内存。
-var qualityIntern = map[string]string{}
+// CD2 触发流程会在独立 goroutine 里调用（不在 scanMu 保护下），这里用单独的锁保护。
+var (
+	qualityInternMu sync.Mutex
+	qualityIntern   = map[string]string{}
+)
 
 func internQuality(q string) string {
+	qualityInternMu.Lock()
+	defer qualityInternMu.Unlock()
 	if v, ok := qualityIntern[q]; ok {
 		return v
 	}
