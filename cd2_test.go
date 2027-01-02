@@ -41,8 +41,9 @@ func cd2TestItem(id, seriesID, name string, src mediaSource) scanItem {
 	}
 }
 
-// newCD2Fixture 模拟 NovaEmby：强制刷新前返回旧媒体信息，刷新后返回新媒体的信息。
-func newCD2Fixture(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Bool) {
+// newCD2FixtureWithPre 模拟 NovaEmby：强制刷新前返回旧媒体信息（preComplete=false 时为缺失状态），
+// 刷新后返回新文件的完整媒体信息。
+func newCD2FixtureWithPre(t *testing.T, preComplete bool) (*httptest.Server, *atomic.Int32, *atomic.Bool) {
 	t.Helper()
 	var ready atomic.Bool
 	var refreshCalls atomic.Int32
@@ -54,6 +55,9 @@ func newCD2Fixture(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Bool)
 		switch q.Get("Ids") {
 		case cd2TestEpID:
 			src := cd2TestOldSource()
+			if !preComplete {
+				src = testScanSource(100, cd2TestPath, false)
+			}
 			if ready.Load() {
 				src = cd2TestNewSource()
 			}
@@ -107,6 +111,11 @@ func newCD2Fixture(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Bool)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return ts, &refreshCalls, &ready
+}
+
+// newCD2Fixture 是“刷新前旧媒体信息完整”的 fixture。
+func newCD2Fixture(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Bool) {
+	return newCD2FixtureWithPre(t, true)
 }
 
 func newCD2TestServer(ts *httptest.Server, old scanEntry) *server {
@@ -231,18 +240,55 @@ func TestProcessCD2ItemForcesRefreshAndNotifies(t *testing.T) {
 	}
 }
 
-func TestProcessCD2ItemSkipsIncompleteBaseline(t *testing.T) {
+func TestProcessCD2ItemUsesLiveOldInfoWhenBaselineIncomplete(t *testing.T) {
 	ts, refreshCalls, _ := newCD2Fixture(t)
 	old := testScanEntry([]mediaSource{testScanSource(100, cd2TestPath, false)}) // Q=""，缺媒体信息
 	if old.Q != "" {
 		t.Fatalf("测试基线应不完整，Q=%q", old.Q)
 	}
 	s := newCD2TestServer(ts, old)
-	_ = captureTestLog(t)
+	logs := captureTestLog(t)
 
 	s.processCD2Item(cd2TestEpID)
 
-	if got := refreshCalls.Load(); got != 0 {
-		t.Fatalf("旧基线不完整时不应强制刷新，调用次数 = %d", got)
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("状态基线不完整、实时旧信息完整时应强制刷新，调用次数 = %d", got)
+	}
+	entry := s.scan.entries[cd2TestEpID]
+	if entry.Size != 200 || entry.Q != "2160p SDR H265" {
+		t.Fatalf("刷新后状态未更新: %+v", entry)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "使用 NovaEmby 刷新前的实时信息作为旧基线") ||
+		!strings.Contains(out, "旧画质：2160p HDR10 H265") ||
+		!strings.Contains(out, "新画质：2160p SDR H265") {
+		t.Fatalf("没有用实时旧信息发出完整卡片，日志:\n%s", out)
+	}
+}
+
+func TestProcessCD2ItemBuildsBaselineWhenAllOldInfoMissing(t *testing.T) {
+	ts, refreshCalls, _ := newCD2FixtureWithPre(t, false)
+	old := testScanEntry([]mediaSource{testScanSource(100, cd2TestPath, false)})
+	if old.Q != "" {
+		t.Fatalf("测试基线应不完整，Q=%q", old.Q)
+	}
+	s := newCD2TestServer(ts, old)
+	logs := captureTestLog(t)
+
+	s.processCD2Item(cd2TestEpID)
+
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("实时旧信息也不完整时仍应强制刷新，调用次数 = %d", got)
+	}
+	entry := s.scan.entries[cd2TestEpID]
+	if entry.Size != 200 || entry.Q != "2160p SDR H265" {
+		t.Fatalf("强制刷新后基线未建立: %+v", entry)
+	}
+	out := logs.String()
+	if !strings.Contains(out, "旧基线不完整，已建立基线（不通知）") {
+		t.Fatalf("日志缺少静默建立基线的记录:\n%s", out)
+	}
+	if strings.Contains(out, "[sent]") || strings.Contains(out, "旧画质") {
+		t.Fatalf("没有旧基线时不应发送洗版卡片，日志:\n%s", out)
 	}
 }

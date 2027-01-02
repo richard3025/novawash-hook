@@ -19,8 +19,8 @@ func (s *server) renderLogsHTML(w http.ResponseWriter, lines []string) {
 		return
 	}
 	page := strings.Replace(logPageHTML, "/*__LINES__*/", string(data), 1)
-	page = strings.Replace(page, "{{VERSION}}", html.EscapeString(version), 1)
-	page = strings.Replace(page, "{{RING}}", strconv.Itoa(logRingSize), 1)
+	page = strings.ReplaceAll(page, "{{VERSION}}", html.EscapeString(version))
+	page = strings.ReplaceAll(page, "{{RING}}", strconv.Itoa(logRingSize))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(page))
 }
@@ -127,77 +127,231 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .rawcount{color:var(--dim);font-size:12px}
 .foot{color:var(--dim);font-size:12px;margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
 @media(max-width:820px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:18px 14px 30px}.sent-card{flex-direction:column;gap:6px}.sent-time{display:flex;gap:8px;text-align:left;flex:none}}
+:root{--violet:#8b7cf6;--violet-2:#6d5df0;--sidebar-bg:rgba(8,13,22,.86);--sidebar-border:rgba(148,163,184,.13);--nav-active-bg:rgba(124,108,255,.16);--nav-active-fg:#d9d4ff;--banner-grad1:rgba(76,62,168,.42);--banner-grad2:rgba(13,23,38,.72);--module-bg:rgba(15,23,37,.74);--module-border:rgba(148,163,184,.13);--mini-bg:rgba(255,255,255,.028)}
+:root[data-theme="light"]{--sidebar-bg:rgba(255,255,255,.92);--sidebar-border:#dce4ee;--nav-active-bg:rgba(109,93,240,.10);--nav-active-fg:#4736c9;--banner-grad1:rgba(109,93,240,.12);--banner-grad2:#f7f5ff;--module-bg:#ffffff;--module-border:#e2e8f2;--mini-bg:#f7f9fd}
+@media (prefers-color-scheme:light){:root[data-theme="system"]{--sidebar-bg:rgba(255,255,255,.92);--sidebar-border:#dce4ee;--nav-active-bg:rgba(109,93,240,.10);--nav-active-fg:#4736c9;--banner-grad1:rgba(109,93,240,.12);--banner-grad2:#f7f5ff;--module-bg:#ffffff;--module-border:#e2e8f2;--mini-bg:#f7f9fd}}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;max-width:1600px;margin:0 auto}
+.sidebar{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;gap:18px;padding:25px 18px 20px;border-right:1px solid var(--sidebar-border);background:var(--sidebar-bg);backdrop-filter:blur(18px);z-index:5}
+.side-brand{display:flex;align-items:center;gap:12px;padding:0 6px}
+.side-brand .logo{width:42px;height:42px;border-radius:13px;font-size:20px}
+.side-brand h1{font-size:18px;margin:0;letter-spacing:0;white-space:nowrap}
+.side-brand p{margin:2px 0 0;font-size:11.5px;color:var(--dim)}
+.side-workspace{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--sidebar-border);border-radius:15px;background:var(--module-bg)}
+.ws-avatar{width:34px;height:34px;border-radius:11px;background:var(--nav-active-bg);display:flex;align-items:center;justify-content:center;font-size:16px;flex:0 0 auto}
+.side-workspace strong{display:block;font-size:12.5px}
+.side-workspace span{display:block;font-size:10.5px;color:var(--dim);margin-top:2px}
+.side-nav{display:flex;flex-direction:column;gap:16px;flex:1}
+.nav-group{display:flex;flex-direction:column;gap:4px}
+.nav-label{font-size:10.5px;letter-spacing:.12em;color:var(--dim);padding:0 10px;margin-bottom:2px}
+.nav-item{display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--dim);font:inherit;font-size:13px;text-align:left;cursor:pointer;text-decoration:none;transition:.15s}
+.nav-item:hover{color:var(--fg);background:var(--btn-bg)}
+.nav-item.active{color:var(--nav-active-fg);background:var(--nav-active-bg);border-color:rgba(139,124,246,.2);font-weight:600}
+.nav-count{margin-left:auto;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--dim);background:var(--cnt-bg);border-radius:8px;padding:0 6px;min-width:20px;text-align:center}
+.nav-item.active .nav-count{color:var(--accent)}
+.side-foot{margin-top:auto;padding:11px 8px 0;border-top:1px solid var(--sidebar-border);display:flex;align-items:center;gap:7px;color:var(--dim);font-size:11.5px}
+.side-foot .dot,.banner .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px rgba(63,185,80,.65);display:inline-block;flex:0 0 auto}
+.side-foot .side-version{margin-left:auto;color:var(--accent);font-family:ui-monospace,Menlo,monospace}
+.main{min-width:0;padding:25px 28px 38px}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.topbar-title h1{font-size:23px;margin:2px 0 0;letter-spacing:.1px}
+.eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--dim);font-weight:600}
+.topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.refresh-note{color:var(--dim);font-size:11.5px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--pill-bg);margin-left:0;white-space:nowrap}
+.banner{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:20px;border:1px solid rgba(139,124,246,.22);border-radius:20px;background:linear-gradient(110deg,var(--banner-grad1),var(--banner-grad2));padding:22px 24px;margin:0 0 24px;box-shadow:var(--shadow)}
+.banner-eyebrow{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--dim);margin-bottom:6px}
+.banner h2{margin:0 0 5px;font-size:22px;letter-spacing:.2px}
+.banner p{margin:0;color:var(--dim);font-size:12.5px}
+.banner-art{font-size:78px;opacity:.13;line-height:1;transform:rotate(-8deg);user-select:none}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 12px}
+.section-head h2{font-size:16px;margin:0}
+.section-sub{color:var(--dim);font-size:11.5px}
+.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.module-card{background:linear-gradient(180deg,var(--module-bg),var(--panel2));border:1px solid var(--module-border);border-radius:16px;padding:14px 15px 13px;box-shadow:var(--shadow)}
+.module-head{display:flex;align-items:center;gap:8px;margin-bottom:11px;font-size:13px;font-weight:600}
+.module-ico{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--nav-active-bg);font-size:14px}
+.mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mini-stat{background:var(--mini-bg);border:1px solid var(--module-border);border-radius:11px;padding:9px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mini-label{font-size:11px;color:var(--dim)}
+.mini-value{font-size:20px;font-weight:700;letter-spacing:.2px;font-variant-numeric:tabular-nums;line-height:1.25}
+.mini-value.small{font-size:16px}
+.mini-hint{font-size:10.5px;color:var(--dim);min-height:14px;line-height:1.3;word-break:break-word}
+.content-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(260px,.8fr);gap:16px;align-items:start}
+.panel{background:linear-gradient(180deg,var(--panel-grad1),var(--panel-grad2));border:1px solid var(--line);border-radius:17px;padding:16px 17px;box-shadow:var(--shadow)}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.panel-head h2{font-size:15px;margin:0}
+.panel-sub{font-size:11px;color:var(--dim)}
+.side-panels{display:flex;flex-direction:column;gap:16px;min-width:0}
+.activity-panel{min-height:160px}
+.activity-list{display:flex;flex-direction:column;margin-top:8px}
+.activity-empty{color:var(--dim);font-size:12px;padding:22px 0 8px;text-align:center}
+.activity-item{display:flex;gap:9px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.activity-item:last-child{border-bottom:none;padding-bottom:2px}
+.activity-time{flex:0 0 78px;font:10.5px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);white-space:nowrap;padding-top:2px}
+.activity-body{min-width:0;flex:1}
+.activity-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px}
+.activity-badge{font-size:10px;padding:1px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.activity-msg{font-size:12px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.45;word-break:break-word}
+.act-sent{color:var(--green);border-color:rgba(63,185,80,.35);background:rgba(63,185,80,.08)}
+.act-scan{color:var(--accent);border-color:rgba(88,166,255,.3);background:rgba(88,166,255,.08)}
+.act-warn{color:var(--orange);border-color:rgba(210,153,34,.35);background:rgba(210,153,34,.08)}
+.act-error{color:var(--red);border-color:rgba(248,81,73,.35);background:rgba(248,81,73,.08)}
+.act-queued{color:var(--accent2);border-color:rgba(163,113,247,.35);background:rgba(163,113,247,.08)}
+.act-cd2{color:#c7b8ff;border-color:rgba(139,124,246,.38);background:rgba(139,124,246,.1)}
+.act-baseline{color:var(--cyan);border-color:rgba(57,197,207,.35);background:rgba(57,197,207,.08)}
+.info-list{display:flex;flex-direction:column;margin-top:6px}
+.info-row{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.info-row:last-child{border-bottom:none}
+.info-row span{color:var(--dim)}
+.info-row strong{font-weight:600;color:var(--fg)}
+.lvl-cd2 .msg{color:var(--accent2)}
+.lvl-baseline .msg{color:var(--cyan)}
+.lvl-queued .msg{color:var(--accent)}
+@media(max-width:1100px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.content-grid{grid-template-columns:1fr}.side-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--sidebar-border);padding:14px 16px;display:block;backdrop-filter:none;min-width:0}.side-brand{margin-bottom:10px}.side-brand .logo{width:36px;height:36px;font-size:18px}.side-brand h1{font-size:17px}.side-workspace,.nav-label,.side-foot{display:none}.side-nav{flex-direction:row;align-items:center;gap:6px;overflow-x:auto}.nav-group{flex-direction:row;gap:4px}.nav-item{width:auto;white-space:nowrap;padding:7px 10px}.nav-count{margin-left:0}.main{padding:18px 14px 30px}.topbar{margin-bottom:12px}.banner{padding:18px;margin-bottom:18px}.banner-art{font-size:48px}.banner p{max-width:90%}}
+@media(max-width:640px){.overview{grid-template-columns:1fr}.side-panels{grid-template-columns:1fr}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar-actions{width:100%;justify-content:flex-start}.refresh-note{order:5}.theme-menu{left:0;right:auto}.panel{padding:14px}.activity-time{flex-basis:68px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="hero">
-    <div class="brand">
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-brand">
       <div class="logo">🔄</div>
       <div>
         <h1>novawash-hook</h1>
-        <p class="tagline">NovaEmby 洗版通知 · 日志中心</p>
+        <p>NovaEmby → Telegram</p>
       </div>
     </div>
-    <div class="hero-actions">
-      <span class="pill" id="health-pill">● 检查中</span>
-      <span class="pill version">{{VERSION}}</span>
-      <div class="theme-wrap" id="theme-wrap">
-        <button class="theme-btn" id="theme-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="主题" title="主题">☀️</button>
-        <div class="theme-menu" id="theme-menu" role="menu" aria-labelledby="theme-btn" hidden>
-          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="system">🖥️ 自动（跟随系统）<span class="check">✓</span></button>
-          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="light">☀️ 浅色<span class="check">✓</span></button>
-          <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="dark">🌙 深色<span class="check">✓</span></button>
+    <div class="side-workspace">
+      <div class="ws-avatar">🔄</div>
+      <div>
+        <strong>洗版通知工作台</strong>
+        <span>本地实例 · 后台服务</span>
+      </div>
+    </div>
+    <nav class="side-nav" aria-label="主导航">
+      <div class="nav-group">
+        <div class="nav-label">工作台</div>
+        <button class="nav-item active" data-tab="sent" type="button">🔄 洗版记录 <span class="nav-count" id="c-sent">0</span></button>
+        <button class="nav-item" data-tab="raw" type="button">📜 原始日志 <span class="nav-count" id="c-raw">0</span></button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">系统</div>
+        <a class="nav-item" href="#activity-panel">🕒 最近活动</a>
+        <a class="nav-item" href="/healthz" target="_blank" rel="noopener">🩺 健康检查</a>
+      </div>
+    </nav>
+    <div class="side-foot"><span class="dot"></span><span>本地实例</span><span class="side-version">{{VERSION}}</span></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <div class="eyebrow">NOVAEMBY → TELEGRAM</div>
+        <h1>洗版通知中心</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill" id="health-pill">● 检查中</span>
+        <span class="refresh-note" id="refresh-note">自动刷新 · 每 5 秒</span>
+        <div class="theme-wrap" id="theme-wrap">
+          <button class="theme-btn" id="theme-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="主题" title="主题">☀️</button>
+          <div class="theme-menu" id="theme-menu" role="menu" aria-labelledby="theme-btn" hidden>
+            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="system">🖥️ 自动（跟随系统）<span class="check">✓</span></button>
+            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="light">☀️ 浅色<span class="check">✓</span></button>
+            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="dark">🌙 深色<span class="check">✓</span></button>
+          </div>
+        </div>
+        <button class="btn ghost" id="btn-refresh" type="button">↻ 刷新</button>
+        <button class="btn" id="btn-pause" type="button">⏸ 暂停刷新</button>
+      </div>
+    </header>
+
+    <section class="banner">
+      <div>
+        <div class="banner-eyebrow"><span class="dot"></span> 本地服务运行中</div>
+        <h2>洗版通知工作台</h2>
+        <p>实时汇总 NovaEmby 的洗版记录、原始日志和运行状态</p>
+      </div>
+      <div class="banner-art" aria-hidden="true">🔄</div>
+    </section>
+
+    <div class="section-head"><h2>运行概况</h2><span class="section-sub">实时数据</span></div>
+    <section class="overview" aria-label="运行概况">
+      <div class="module-card">
+        <div class="module-head"><span class="module-ico">📨</span>洗版通知</div>
+        <div class="mini-grid">
+          <div class="mini-stat"><span class="mini-label">已发送洗版</span><strong class="mini-value" id="kpi-sent">0</strong><span class="mini-hint">内存日志内</span></div>
+          <div class="mini-stat"><span class="mini-label">今日发送</span><strong class="mini-value" id="kpi-today">0</strong><span class="mini-hint" id="kpi-today-date"></span></div>
         </div>
       </div>
-      <button class="btn ghost" id="btn-refresh">↻ 刷新</button>
-      <button class="btn" id="btn-pause">⏸ 暂停刷新</button>
-    </div>
-  </header>
-
-  <section class="kpis">
-    <div class="kpi"><span class="kpi-label">已发送洗版</span><span class="kpi-value" id="kpi-sent">0</span><span class="kpi-hint">内存日志内</span></div>
-    <div class="kpi"><span class="kpi-label">今日发送</span><span class="kpi-value" id="kpi-today">0</span><span class="kpi-hint" id="kpi-today-date"></span></div>
-    <div class="kpi"><span class="kpi-label">警告 / 错误</span><span class="kpi-value" id="kpi-issues">0</span><span class="kpi-hint">warn + error 行</span></div>
-    <div class="kpi"><span class="kpi-label">运行内存</span><span class="kpi-value" id="kpi-mem">—</span><span class="kpi-hint" id="kpi-uptime">…</span></div>
-  </section>
-
-  <nav class="tabs">
-    <button class="tab active" data-tab="sent">🔄 洗版记录 <span class="cnt" id="c-sent">0</span></button>
-    <button class="tab" data-tab="raw">📜 原始日志 <span class="cnt" id="c-raw">0</span></button>
-    <span class="refresh-note" id="refresh-note">自动刷新 · 每 5 秒</span>
-  </nav>
-
-  <section id="panel-sent">
-    <div class="toolbar">
-      <input type="search" id="search-sent" placeholder="搜索：剧名 / S01E05 / 时间">
-      <div class="chips" id="sent-filters">
-        <button class="chip active" data-filter="all">全部</button>
-        <button class="chip" data-filter="series">剧集</button>
-        <button class="chip" data-filter="movie">电影</button>
-        <button class="chip" data-filter="same">同名覆盖</button>
+      <div class="module-card">
+        <div class="module-head"><span class="module-ico">🩺</span>质量与日志</div>
+        <div class="mini-grid">
+          <div class="mini-stat"><span class="mini-label">警告 / 错误</span><strong class="mini-value" id="kpi-issues">0</strong><span class="mini-hint">warn + error 行</span></div>
+          <div class="mini-stat"><span class="mini-label">内存日志</span><strong class="mini-value" id="kpi-lines">0</strong><span class="mini-hint">最近 {{RING}} 行</span></div>
+        </div>
       </div>
-    </div>
-    <div id="sent-list" class="sentlist"></div>
-  </section>
-
-  <section id="panel-raw" hidden>
-    <div class="toolbar">
-      <input type="search" id="search-raw" placeholder="搜索日志…">
-      <div class="chips" id="raw-filters">
-        <button class="chip active" data-filter="all">全部</button>
-        <button class="chip" data-filter="sent">已发送</button>
-        <button class="chip" data-filter="warn">警告</button>
-        <button class="chip" data-filter="error">错误</button>
-        <button class="chip" data-filter="skip">跳过</button>
-        <button class="chip" data-filter="scan">扫描</button>
+      <div class="module-card">
+        <div class="module-head"><span class="module-ico">📊</span>运行状态</div>
+        <div class="mini-grid">
+          <div class="mini-stat"><span class="mini-label">运行内存</span><strong class="mini-value" id="kpi-mem">—</strong><span class="mini-hint" id="kpi-uptime">…</span></div>
+          <div class="mini-stat"><span class="mini-label">最近扫描</span><strong class="mini-value small" id="kpi-lastscan">—</strong><span class="mini-hint">日志内最近一次</span></div>
+        </div>
       </div>
-      <span class="rawcount" id="raw-count"></span>
-    </div>
-    <div id="raw-list" class="rawlist"></div>
-  </section>
+    </section>
 
-  <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 novawash-hook.log / .log.1</footer>
+    <div class="content-grid">
+      <section id="panel-sent" class="panel">
+        <div class="panel-head"><h2>🔄 洗版记录</h2><span class="panel-sub">从内存日志解析的发送记录</span></div>
+        <div class="toolbar">
+          <input type="search" id="search-sent" placeholder="搜索：剧名 / S01E05 / 时间">
+          <div class="chips" id="sent-filters">
+            <button class="chip active" data-filter="all">全部</button>
+            <button class="chip" data-filter="series">剧集</button>
+            <button class="chip" data-filter="movie">电影</button>
+            <button class="chip" data-filter="same">同名覆盖</button>
+          </div>
+        </div>
+        <div id="sent-list" class="sentlist"></div>
+      </section>
+
+      <section id="panel-raw" class="panel" hidden>
+        <div class="panel-head"><h2>📜 原始日志</h2><span class="panel-sub">内存环形缓冲</span></div>
+        <div class="toolbar">
+          <input type="search" id="search-raw" placeholder="搜索日志…">
+          <div class="chips" id="raw-filters">
+            <button class="chip active" data-filter="all">全部</button>
+            <button class="chip" data-filter="sent">已发送</button>
+            <button class="chip" data-filter="warn">警告</button>
+            <button class="chip" data-filter="error">错误</button>
+            <button class="chip" data-filter="skip">跳过</button>
+            <button class="chip" data-filter="scan">扫描</button>
+            <button class="chip" data-filter="cd2">CD2</button>
+            <button class="chip" data-filter="baseline">基线</button>
+          </div>
+          <span class="rawcount" id="raw-count"></span>
+        </div>
+        <div id="raw-list" class="rawlist"></div>
+      </section>
+
+      <aside class="side-panels">
+        <section class="panel activity-panel" id="activity-panel">
+          <div class="panel-head"><h2>🕒 最近活动</h2><span class="panel-sub">最新动态</span></div>
+          <div id="activity-list" class="activity-list"></div>
+        </section>
+        <section class="panel info-panel">
+          <div class="panel-head"><h2>服务信息</h2><span class="panel-sub">当前实例</span></div>
+          <div class="info-list">
+            <div class="info-row"><span>版本</span><strong>{{VERSION}}</strong></div>
+            <div class="info-row"><span>日志缓冲</span><strong>{{RING}} 行</strong></div>
+            <div class="info-row"><span>自动刷新</span><strong id="info-auto">每 5 秒</strong></div>
+            <div class="info-row"><span>主题</span><strong id="info-theme">自动（跟随系统）</strong></div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 novawash-hook.log / .log.1</footer>
+  </main>
 </div>
 <script>
 const LINES = /*__LINES__*/;
@@ -230,6 +384,8 @@ function classify(line) {
   else if (tag === 'error') level = 'error';
   else if (tag === 'skip') level = 'skip';
   else if (tag === 'scan') level = 'scan';
+  else if (tag === 'cd2') level = 'cd2';
+  else if (tag === 'baseline') level = 'baseline';
   else if (tag === 'queued') level = 'queued';
   return {ts: ts, msg: msg, level: level, tag: tag};
 }
@@ -354,6 +510,47 @@ function makeLogRow(p) {
   return row;
 }
 
+function activityMeta(p) {
+  if (p.level === 'sent') return {label: '已发送', cls: 'act-sent'};
+  if (p.level === 'scan') return {label: '扫描', cls: 'act-scan'};
+  if (p.level === 'warn') return {label: '警告', cls: 'act-warn'};
+  if (p.level === 'error') return {label: '错误', cls: 'act-error'};
+  if (p.level === 'queued') return {label: '排队', cls: 'act-queued'};
+  if (p.level === 'cd2') return {label: 'CD2', cls: 'act-cd2'};
+  if (p.level === 'baseline') return {label: '基线', cls: 'act-baseline'};
+  if (p.level === 'skip') return {label: '跳过', cls: ''};
+  return {label: '动态', cls: ''};
+}
+
+function renderActivity() {
+  const box = document.getElementById('activity-list');
+  if (!box) return;
+  box.textContent = '';
+  let list = parsed.filter(function (p) {
+    if (p.level === 'sent' || p.level === 'warn' || p.level === 'error' ||
+        p.level === 'queued' || p.level === 'cd2' || p.level === 'baseline' || p.level === 'skip') return true;
+    return p.level === 'scan' && p.msg.indexOf('扫描完成') >= 0;
+  });
+  list = list.slice(-8).reverse();
+  if (!list.length) {
+    box.appendChild(el('div', 'activity-empty', '暂无动态'));
+    return;
+  }
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    const meta = activityMeta(p);
+    const item = el('div', 'activity-item');
+    item.appendChild(el('span', 'activity-time', p.ts ? p.ts.slice(5, 16) : ''));
+    const body = el('div', 'activity-body');
+    const top = el('div', 'activity-top');
+    top.appendChild(el('span', 'activity-badge ' + meta.cls, meta.label));
+    body.appendChild(top);
+    body.appendChild(el('div', 'activity-msg', p.msg.replace(/^\[[^\]]+\]\s*/, '')));
+    item.appendChild(body);
+    box.appendChild(item);
+  }
+}
+
 function render() {
   const sent = parsed.filter(function (p) { return p.level === 'sent'; });
   const warns = parsed.filter(function (p) { return p.level === 'warn'; });
@@ -369,13 +566,21 @@ function render() {
   document.getElementById('kpi-today').textContent = String(sent.filter(function (p) { return p.ts.indexOf(todayStr) === 0; }).length);
   document.getElementById('kpi-today-date').textContent = todayStr;
 
+  document.getElementById('kpi-lines').textContent = String(parsed.length);
+  let lastScan = '';
+  for (let i = parsed.length - 1; i >= 0; i--) {
+    if (parsed[i].level === 'scan') { lastScan = parsed[i].ts ? parsed[i].ts.slice(5, 16) : ''; break; }
+  }
+  document.getElementById('kpi-lastscan').textContent = lastScan || '—';
+
   renderSent();
   renderRaw();
+  renderActivity();
 }
 
 function switchTab(t) {
   tab = t;
-  document.querySelectorAll('.tab').forEach(function (b) {
+  document.querySelectorAll('.nav-item[data-tab]').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-tab') === t);
   });
   document.getElementById('panel-sent').hidden = (t !== 'sent');
@@ -385,6 +590,8 @@ function switchTab(t) {
 function setAutoState() {
   document.getElementById('refresh-note').textContent = auto ? '自动刷新 · 每 5 秒' : '已暂停自动刷新';
   document.getElementById('btn-pause').textContent = auto ? '⏸ 暂停刷新' : '▶ 继续刷新';
+  const infoAuto = document.getElementById('info-auto');
+  if (infoAuto) infoAuto.textContent = auto ? '每 5 秒' : '已暂停';
 }
 
 function fmtUptime(sec) {
@@ -444,7 +651,7 @@ async function load() {
   setAutoState();
 }
 
-document.querySelectorAll('.tab').forEach(function (b) {
+document.querySelectorAll('.nav-item[data-tab]').forEach(function (b) {
   b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
 });
 document.getElementById('search-sent').addEventListener('input', function (e) { sentQ = e.target.value.trim().toLowerCase(); renderSent(); });
@@ -489,6 +696,8 @@ function syncThemeUI() {
   themeBtn.textContent = effective === 'dark' ? '🌙' : '☀️';
   themeBtn.title = '主题：' + THEME_LABELS[cur];
   themeBtn.setAttribute('aria-label', '主题：' + THEME_LABELS[cur]);
+  const infoTheme = document.getElementById('info-theme');
+  if (infoTheme) infoTheme.textContent = THEME_LABELS[cur];
 }
 function setThemeMenu(open) {
   themeMenu.hidden = !open;

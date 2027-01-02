@@ -492,6 +492,7 @@ func (s *server) processScan(libID, libName string) {
 	newEntries := make(map[string]scanEntry, 512)
 	var changed []scanCandidate
 	var probes []scanCandidate
+	var newIncomplete []string
 	baseline := 0
 	total := 0
 	deferred := 0
@@ -503,6 +504,9 @@ func (s *server) processScan(libID, libName string) {
 		if !ok {
 			baseline++
 			newEntries[it.ID] = cur
+			if cur.Q == "" || cur.Size <= 0 {
+				newIncomplete = append(newIncomplete, it.ID)
+			}
 			return
 		}
 		switch classifyScanChange(old, cur) {
@@ -540,6 +544,19 @@ func (s *server) processScan(libID, libName string) {
 		s.scan.entries[id] = e
 	}
 	s.scan.save()
+
+	if n := len(newIncomplete); n > 0 {
+		if n > baselineFillMaxPerScan {
+			log.Printf("[baseline] 新基线 %d 个媒体信息未就绪，只安排前 %d 个自动补齐",
+				n, baselineFillMaxPerScan)
+			newIncomplete = newIncomplete[:baselineFillMaxPerScan]
+		}
+		log.Printf("[baseline] 新基线 %d 个媒体信息未就绪，安排 %d 个在约 %s 后检查补齐",
+			n, len(newIncomplete), baselineCheckDelay)
+		for _, id := range newIncomplete {
+			s.scheduleBaselineFill(id)
+		}
+	}
 
 	if len(changed) == 0 {
 		log.Printf("[scan] %s(%s): %d 条，无同名覆盖（新基线 %d，移除 %d，待补全 %d）",

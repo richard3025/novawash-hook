@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.5"
+const version = "v1.3.6"
 
 // ---------------- 配置 ----------------
 
@@ -703,6 +703,11 @@ type server struct {
 	// cd2Queue 缓冲 CloudDrive2 文件变动事件，由 cd2Worker 异步处理。
 	cd2Queue chan string
 
+	// cd2Dedup 是 CD2 触发专用的短去重窗口（连续覆盖不应被 60 秒的 /hook 去重吞掉）。
+	cd2Dedup *deduper
+	// fillSem 限制后台“新条目基线补齐”任务的并发数。
+	fillSem chan struct{}
+
 	started time.Time
 }
 
@@ -974,6 +979,8 @@ func main() {
 		scan:        newScanStore(cfg.StateFile),
 		mediaClient: newHTTPClient(cfg.ProxyURL, 180*time.Second),
 		cd2Queue:    make(chan string, 64),
+		cd2Dedup:    newDeduper(10 * time.Second),
+		fillSem:     make(chan struct{}, 3),
 		started:     time.Now(),
 	}
 

@@ -125,14 +125,14 @@ func (s *server) handleCD2Path(rawPath string) {
 	if !ok {
 		return
 	}
-	if old.Q == "" || old.Size <= 0 {
-		log.Printf("[skip] [cd2] 路径命中条目 %s，但旧基线不完整（Q=%q Size=%d），跳过", itemID, old.Q, old.Size)
+	dedup := s.cd2Dedup
+	if dedup == nil {
+		dedup = s.dedup
+	}
+	if dedup != nil && dedup.Hit("cd2:"+itemID) {
 		return
 	}
-	if s.dedup != nil && s.dedup.Hit("cd2:"+itemID) {
-		return
-	}
-	log.Printf("[cd2] 路径命中条目 %s（旧画质=%q，旧大小=%d），开始强制刷新媒体信息", itemID, old.Q, old.Size)
+	log.Printf("[cd2] 路径命中条目 %s（当前基线 Q=%q Size=%d），开始强制刷新媒体信息", itemID, old.Q, old.Size)
 	s.processCD2Item(itemID)
 }
 
@@ -171,21 +171,61 @@ func cd2PathVariants(rawPath, cd2Root string) []string {
 // processCD2Item 对单条强制重新探测媒体信息，并和当前状态比对。
 func (s *server) processCD2Item(itemID string) {
 	s.scanMu.Lock()
-	old, ok := s.scan.entries[itemID]
+	base, ok := s.scan.entries[itemID]
 	s.scanMu.Unlock()
-	if !ok || old.Q == "" || old.Size <= 0 {
+	if !ok {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 	defer cancel()
 	started := time.Now()
+	old := base
+
+	// 状态基线不完整时，先看 NovaEmby 刷新前的实时信息能不能当旧基线。
+	if old.Q == "" || old.Size <= 0 {
+		if it0, err := s.tg.fetchItem(ctx, itemID); err == nil {
+			live := makeScanEntry(old.Lib, it0)
+			if live.Q != "" && live.Size > 0 {
+				s.scanMu.Lock()
+				curBase, exists := s.scan.entries[itemID]
+				if exists && (curBase.Q == "" || curBase.Size <= 0) {
+					s.scan.entries[itemID] = live
+					s.scan.save()
+					old = live
+				} else if exists {
+					old = curBase
+				}
+				s.scanMu.Unlock()
+				if old.Q != "" && old.Size > 0 {
+					log.Printf("[cd2] 条目 %s 状态基线不完整，使用 NovaEmby 刷新前的实时信息作为旧基线: Q=%q Size=%d",
+						itemID, old.Q, old.Size)
+				}
+			}
+		}
+	}
 
 	if err := s.forceMediaInfoRefresh(ctx, itemID); err != nil {
 		log.Printf("[warn] [cd2] 条目 %s 强制刷新失败: %v", itemID, err)
 		return
 	}
 	log.Printf("[cd2] 条目 %s 已提交强制刷新（mediaInfo=full），等待媒体信息更新", itemID)
+
+	if old.Q == "" || old.Size <= 0 {
+		it, ok := s.waitForCompleteItem(ctx, itemID)
+		if !ok {
+			log.Printf("[warn] [cd2] 条目 %s 旧基线不完整，刷新后仍未拿到完整媒体信息（等待 %s）",
+				itemID, time.Since(started).Round(time.Second))
+			return
+		}
+		cur := makeScanEntry(base.Lib, it)
+		if s.updateBaselineIfIncomplete(itemID, cur) {
+			log.Printf("[cd2] 条目 %s 旧基线不完整，已建立基线（不通知）: Q=%q Size=%d",
+				itemID, cur.Q, cur.Size)
+		}
+		return
+	}
+
 	it, ok := s.waitForCD2MediaChange(ctx, itemID, old)
 	if !ok {
 		log.Printf("[warn] [cd2] 条目 %s 强制刷新后未检测到媒体信息变化（等待 %s）",
@@ -195,12 +235,12 @@ func (s *server) processCD2Item(itemID string) {
 
 	cur := makeScanEntry(old.Lib, it)
 	s.scanMu.Lock()
-	base, exists := s.scan.entries[itemID]
+	base2, exists := s.scan.entries[itemID]
 	if !exists {
 		s.scanMu.Unlock()
 		return
 	}
-	verdict := classifyScanChange(base, cur)
+	verdict := classifyScanChange(base2, cur)
 	if verdict == scanDefer {
 		s.scanMu.Unlock()
 		log.Printf("[warn] [cd2] 条目 %s 刷新后媒体信息仍不完整，保留旧基线", itemID)
@@ -213,7 +253,7 @@ func (s *server) processCD2Item(itemID string) {
 	if verdict == scanOverwrite {
 		log.Printf("[cd2] 条目 %s 确认同名覆盖（耗时 %s），发送通知",
 			itemID, time.Since(started).Round(time.Second))
-		s.sendScanCard(ctx, it, base, cur, time.Now())
+		s.sendScanCard(ctx, it, base2, cur, time.Now())
 	} else {
 		log.Printf("[cd2] 条目 %s 刷新后判定无需通知（verdict=%d），更新基线", itemID, verdict)
 	}
