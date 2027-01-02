@@ -20,7 +20,6 @@ func (s *server) renderLogsHTML(w http.ResponseWriter, lines []string) {
 	}
 	page := strings.Replace(logPageHTML, "/*__LINES__*/", string(data), 1)
 	page = strings.ReplaceAll(page, "{{VERSION}}", html.EscapeString(version))
-	page = strings.ReplaceAll(page, "{{LOGO}}", logoSVG)
 	page = strings.ReplaceAll(page, "{{RING}}", strconv.Itoa(logRingSize))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(page))
@@ -32,8 +31,8 @@ const logPageHTML = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>(function(){try{var t=localStorage.getItem('novawash-theme');if(t!=='light'&&t!=='dark'&&t!=='system'){t='system';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='system';}})();</script>
-<title>novawash-hook · 洗版通知中心</title>
-<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<title>Washook · 洗版通知中心</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
 :root{color-scheme:dark;--bg:#070b11;--panel:#101823;--panel2:#0b121b;--line:#1e2d3f;--fg:#e6eef7;--dim:#7f93a8;--accent:#58a6ff;--accent2:#a371f7;--green:#3fb950;--orange:#d29922;--red:#f85149;--cyan:#39c5cf;--panel-grad1:rgba(19,29,42,.92);--panel-grad2:rgba(12,19,28,.92);--sent-grad1:rgba(18,28,41,.95);--sent-grad2:rgba(11,18,27,.95);--btn-bg:#182636;--btn-bg-h:#1c3048;--cnt-bg:#1a2a3c;--input-bg:rgba(10,16,24,.9);--pill-bg:rgba(16,24,35,.8);--chip-bg:rgba(255,255,255,.03);--chip-border:rgba(255,255,255,.07);--chip-fg:#a9bdcf;--shadow:0 10px 30px rgba(0,0,0,.25);--glow1:rgba(88,166,255,.20);--glow2:rgba(163,113,247,.18);--glow3:rgba(57,197,207,.08)}
 :root[data-theme="light"]{color-scheme:light;--bg:#f2f6fb;--panel:#ffffff;--panel2:#f7fafc;--line:#d7e0ea;--fg:#1a2634;--dim:#5e6f82;--accent:#1f6feb;--accent2:#8250df;--green:#1a7f37;--orange:#9a6700;--red:#cf222e;--cyan:#0e7c86;--panel-grad1:#ffffff;--panel-grad2:#f6f9fd;--sent-grad1:#ffffff;--sent-grad2:#f5f9fe;--btn-bg:#eef3fa;--btn-bg-h:#e3ecf7;--cnt-bg:#e7eef7;--input-bg:#ffffff;--pill-bg:#ffffff;--chip-bg:#f1f5fa;--chip-border:#dce4ee;--chip-fg:#41536a;--shadow:0 8px 24px rgba(34,58,92,.08);--glow1:rgba(88,166,255,.14);--glow2:rgba(163,113,247,.10);--glow3:rgba(57,197,207,.08)}
@@ -136,7 +135,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .sidebar{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;gap:18px;padding:25px 18px 20px;border-right:1px solid var(--sidebar-border);background:var(--sidebar-bg);backdrop-filter:blur(18px);z-index:5}
 .side-brand{display:flex;align-items:center;gap:12px;padding:0 6px}
 .side-brand .logo{width:44px;height:44px;border-radius:13px;font-size:20px;background:transparent;border:none;box-shadow:none;flex:0 0 auto;padding:0}
-.side-brand .logo svg{width:100%;height:100%;display:block;border-radius:12px}
+.side-brand .logo img{width:100%;height:100%;display:block;border-radius:11px}
 .side-brand h1{font-size:18px;margin:0;letter-spacing:0;white-space:nowrap}
 .side-brand p{margin:2px 0 0;font-size:11.5px;color:var(--dim)}
 .side-workspace{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--sidebar-border);border-radius:15px;background:var(--module-bg)}
@@ -232,9 +231,9 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 <div class="app">
   <aside class="sidebar">
     <div class="side-brand">
-      <div class="logo">{{LOGO}}</div>
+      <div class="logo"><img src="/logo.png" alt="Washook"></div>
       <div>
-        <h1>novawash-hook</h1>
+        <h1>Washook</h1>
         <p>NovaEmby → Telegram</p>
       </div>
     </div>

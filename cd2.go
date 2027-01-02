@@ -4,7 +4,7 @@ package main
 //
 // Symedia 在「同名覆盖」时不会通知 NovaEmby 刷新，.strm 路径没变也不会重新生成，
 // 所以 NovaEmby 只能等下一次定时扫描。这里接收 CloudDrive2 的 file_system_watcher
-// webhook：用文件路径反查 novawash 状态里的条目，然后让 NovaEmby 对单条强制重新
+// webhook：用文件路径反查 Washook 状态里的条目，然后让 NovaEmby 对单条强制重新
 // 探测媒体信息，探测完成后按 v1.3.3 的完整性规则比对并在确认覆盖时立即发通知。
 
 import (

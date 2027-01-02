@@ -1,4 +1,4 @@
-// novawash-hook —— NovaEmby 洗版通知中继
+// Washook —— NovaEmby 洗版通知中继
 //
 // 接收 NovaEmby 的 library.version_changed Webhook，渲染成「已替换为更高画质」卡片，
 // 用 Telegram 机器人推送到指定会话（可复用 Symedia 的 bot，让消息落在同一个会话里）。
@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.8"
+const version = "v1.4.0"
 
 // ---------------- 配置 ----------------
 
@@ -934,7 +934,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{
 		"ok":         true,
-		"service":    "novawash-hook",
+		"service":    "washook",
 		"version":    version,
 		"heap_mb":    float64(m.HeapAlloc) / 1024 / 1024,
 		"sys_mb":     float64(m.Sys) / 1024 / 1024,
@@ -1009,7 +1009,8 @@ func main() {
 	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/logs", s.handleLogs)
 	mux.HandleFunc("/cd2-webhook", s.handleCD2Webhook)
-	mux.HandleFunc("/logo.svg", s.handleLogo)
+	mux.HandleFunc("/logo.png", s.handleLogo)
+	mux.HandleFunc("/favicon.ico", s.handleLogo)
 
 	for i := 0; i < 2; i++ {
 		go s.cd2Worker()
@@ -1022,7 +1023,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("novawash-hook 启动 (%s): :%s  proxy=%s  nova=%s  dry_run=%v  dedupe=%s  auth=%s", version,
+		log.Printf("Washook 启动 (%s): :%s  proxy=%s  nova=%s  dry_run=%v  dedupe=%s  auth=%s", version,
 			cfg.Listen, orDash(cfg.ProxyURL), orDash(cfg.NovaURL), cfg.DryRun, cfg.Dedupe,
 			map[bool]string{true: "on", false: "off"}[cfg.AuthToken != ""])
 		if cfg.Delay > 0 {

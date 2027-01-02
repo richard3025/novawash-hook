@@ -1,6 +1,6 @@
-# novawash-hook
+# Washook
 
-<p><img src="logo.svg" width="80" alt="novawash-hook logo"></p>
+<p><img src="logo.png" width="96" alt="Washook logo"></p>
 
 自用：NovaEmby 洗版通知中继。
 

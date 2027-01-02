@@ -1,3 +1,3 @@
-module github.com/richard3025/novawash-hook
+module github.com/richard3025/Washook
 
 go 1.23
