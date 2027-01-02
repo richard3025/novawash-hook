@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.2"
+const version = "v1.3.3"
 
 // ---------------- 配置 ----------------
 
@@ -441,7 +441,7 @@ func finishCard(p payload, lines []string, now time.Time) string {
 	if t := p.Item.ProviderIDs["Imdb"]; t != "" {
 		lines = append(lines, "🎞️  IMDB ID："+t)
 	}
-	lines = append(lines, "🕒 时间："+now.Format("2006-01-02 15:04:05"))
+	lines = append(lines, "🕒 通知时间："+now.Format("2006-01-02 15:04:05"))
 	return clampCaption(strings.Join(lines, "\n"), 1000)
 }
 

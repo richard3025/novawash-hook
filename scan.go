@@ -210,6 +210,53 @@ func humanBitrate(n int64) string {
 	return fmt.Sprintf("%.1f Mbps", float64(n)/1e6)
 }
 
+// ---------------- 同名覆盖判定 ----------------
+
+// scanVerdict 是一次扫描对比后对该条目应采取的动作。
+type scanVerdict int
+
+const (
+	// scanNoChange：无变化，或只是媒体信息被补全/修正（不应通知洗版）。
+	scanNoChange scanVerdict = iota
+	// scanPathChanged：路径/文件名变了，交给 NovaEmby 的 version_changed 事件。
+	scanPathChanged
+	// scanDefer：同一路径下文件大小变了，但新文件的媒体信息还没探测完；
+	// 先保留旧基线，等下一轮扫描补齐后再比较。
+	scanDefer
+	// scanOverwrite：确认是同名覆盖，发洗版卡。
+	scanOverwrite
+)
+
+// classifyScanChange 判断旧基线到当前快照的变化是否构成「同名覆盖」。
+//
+// NovaEmby 入库后，媒体信息（MediaStreams）可能过一段时间才探测出来。这会让指纹
+// 发生变化，但文件并没有被替换——如果只看指纹，就会把「补全媒体信息」误报成洗版
+// （而且旧画质为空）。所以这里要求：
+//   - 旧基线必须有完整媒体信息（有视频流画质 + 文件大小）；
+//   - 新快照的媒体信息也要完整；没探测完就保留旧基线，下一轮再看；
+//   - 两次信息都完整时，只有文件大小真的变了才认为是同名覆盖。
+func classifyScanChange(old, cur scanEntry) scanVerdict {
+	if old.FP == cur.FP {
+		return scanNoChange
+	}
+	if old.PH != cur.PH {
+		return scanPathChanged
+	}
+	// 旧基线还没拿到媒体信息 → 这次可能只是补全，无法判断覆盖，静默更新基线。
+	if old.Q == "" || old.Size <= 0 {
+		return scanNoChange
+	}
+	// 新文件媒体信息还没探测完：保留旧基线，等下一轮扫描。
+	if cur.Q == "" || cur.Size <= 0 {
+		return scanDefer
+	}
+	// 同一路径、信息都完整但大小没变 → 指纹变化只是流信息修正，不是换文件。
+	if old.Size == cur.Size {
+		return scanNoChange
+	}
+	return scanOverwrite
+}
+
 // ---------------- 状态（紧凑结构 + gob 持久化） ----------------
 
 type scanEntry struct {
@@ -395,6 +442,7 @@ func (s *server) processScan(libID, libName string) {
 	var changed []candidate
 	baseline := 0
 	total := 0
+	deferred := 0
 
 	err := s.tg.walkLibraryItems(ctx, libID, func(it scanItem) {
 		total++
@@ -406,20 +454,24 @@ func (s *server) processScan(libID, libName string) {
 			Size:    sourceSize(it.MediaSources),
 			Bitrate: sourceBitrate(it.MediaSources),
 		}
-		newEntries[it.ID] = cur
 		old, ok := s.scan.entries[it.ID]
 		if !ok {
 			baseline++
+			newEntries[it.ID] = cur
 			return
 		}
-		if old.FP == cur.FP {
-			return
+		switch classifyScanChange(old, cur) {
+		case scanOverwrite:
+			changed = append(changed, candidate{it: it, old: old, cur: cur})
+			newEntries[it.ID] = cur
+		case scanDefer:
+			// 新媒体信息还没探测完：先把旧基线留在状态里，下一轮扫描继续比较。
+			deferred++
+			newEntries[it.ID] = old
+		default:
+			// 无变化 / 路径变了（交给 version_changed）/ 只是补全媒体信息 → 更新基线。
+			newEntries[it.ID] = cur
 		}
-		if old.PH != cur.PH {
-			// 路径/文件名变了 → 属于版本切换，NovaEmby 自己会发 version_changed，避免重复
-			return
-		}
-		changed = append(changed, candidate{it: it, old: old, cur: cur})
 	})
 	if err != nil {
 		log.Printf("[scan] 拉取媒体库 %s(%s) 条目失败: %v", libName, libID, err)
@@ -441,12 +493,12 @@ func (s *server) processScan(libID, libName string) {
 	s.scan.save()
 
 	if len(changed) == 0 {
-		log.Printf("[scan] %s(%s): %d 条，无同名覆盖（新基线 %d，移除 %d）",
-			libName, libID, total, baseline, removed)
+		log.Printf("[scan] %s(%s): %d 条，无同名覆盖（新基线 %d，移除 %d，待补全 %d）",
+			libName, libID, total, baseline, removed, deferred)
 		return
 	}
-	log.Printf("[scan] %s(%s): 发现 %d 条同名覆盖（共 %d 条，新基线 %d，移除 %d）",
-		libName, libID, len(changed), total, baseline, removed)
+	log.Printf("[scan] %s(%s): 发现 %d 条同名覆盖（共 %d 条，新基线 %d，移除 %d，待补全 %d）",
+		libName, libID, len(changed), total, baseline, removed, deferred)
 
 	now := time.Now()
 	for _, c := range changed {
