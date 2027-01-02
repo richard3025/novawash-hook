@@ -126,7 +126,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .scangroup>summary{cursor:pointer;color:var(--dim);font-size:12px;padding:3px 0;user-select:none}
 .scangroup[open]>summary{color:var(--fg);margin-bottom:3px}
 .rawcount{color:var(--dim);font-size:12px}
-.foot{color:var(--dim);font-size:12px;margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
+.foot{color:var(--dim);font-size:12px;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 @media(max-width:820px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:18px 14px 30px}.sent-card{flex-direction:column;gap:6px}.sent-time{display:flex;gap:8px;text-align:left;flex:none}}
 :root{--violet:#8b7cf6;--violet-2:#6d5df0;--sidebar-bg:rgba(8,13,22,.86);--sidebar-border:rgba(148,163,184,.13);--nav-active-bg:rgba(124,108,255,.16);--nav-active-fg:#d9d4ff;--banner-grad1:rgba(76,62,168,.42);--banner-grad2:rgba(13,23,38,.72);--module-bg:rgba(15,23,37,.74);--module-border:rgba(148,163,184,.13);--mini-bg:rgba(255,255,255,.028)}
 :root[data-theme="light"]{--sidebar-bg:rgba(255,255,255,.92);--sidebar-border:#dce4ee;--nav-active-bg:rgba(109,93,240,.10);--nav-active-fg:#4736c9;--banner-grad1:rgba(109,93,240,.12);--banner-grad2:#f7f5ff;--module-bg:#ffffff;--module-border:#e2e8f2;--mini-bg:#f7f9fd}
@@ -150,10 +150,14 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .nav-item.active{color:var(--nav-active-fg);background:var(--nav-active-bg);border-color:rgba(139,124,246,.2);font-weight:600}
 .nav-count{margin-left:auto;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--dim);background:var(--cnt-bg);border-radius:8px;padding:0 6px;min-width:20px;text-align:center}
 .nav-item.active .nav-count{color:var(--accent)}
-.side-foot{margin-top:auto;padding:11px 8px 0;border-top:1px solid var(--sidebar-border);display:flex;align-items:center;gap:7px;color:var(--dim);font-size:11.5px}
+.side-foot{margin-top:auto;padding:11px 8px 0;border-top:1px solid var(--sidebar-border);display:flex;flex-direction:column;gap:7px;color:var(--dim);font-size:11.5px}
+.sf-row{display:flex;align-items:center;gap:7px}
+.sf-v{margin-left:auto;color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.sf-sub{color:var(--dim);font-size:10.5px}
+.sf-right{margin-left:auto}
 .side-foot .dot,.banner .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px rgba(63,185,80,.65);display:inline-block;flex:0 0 auto}
 .side-foot .side-version{margin-left:auto;color:var(--accent);font-family:ui-monospace,Menlo,monospace}
-.main{min-width:0;padding:25px 28px 38px}
+.main{min-width:0;padding:25px 28px 30px;display:flex;flex-direction:column;min-height:100vh}
 .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .topbar-title h1{font-size:23px;margin:2px 0 0;letter-spacing:.1px}
 .eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--dim);font-weight:600}
@@ -180,8 +184,8 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .mini-value{font-size:20px;font-weight:700;letter-spacing:.2px;font-variant-numeric:tabular-nums;line-height:1.25}
 .mini-value.small{font-size:16px}
 .mini-hint{font-size:10.5px;color:var(--dim);min-height:14px;line-height:1.3;word-break:break-word}
-.content-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.panel{background:linear-gradient(180deg,var(--panel-grad1),var(--panel-grad2));border:1px solid var(--line);border-radius:17px;padding:16px 17px;box-shadow:var(--shadow)}
+.content-grid{flex:1 1 auto;display:flex;flex-direction:column;gap:16px;min-height:0}
+.panel{flex:1 1 auto;background:linear-gradient(180deg,var(--panel-grad1),var(--panel-grad2));border:1px solid var(--line);border-radius:17px;padding:16px 17px;box-shadow:var(--shadow)}
 .panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .panel-head h2{font-size:15px;margin:0}
 .panel-sub{font-size:11px;color:var(--dim)}
@@ -248,7 +252,11 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
         <a class="nav-item" href="/healthz" target="_blank" rel="noopener">🩺 健康检查</a>
       </div>
     </nav>
-    <div class="side-foot"><span class="dot"></span><span>本地实例</span><span class="side-version">{{VERSION}}</span></div>
+    <div class="side-foot">
+      <div class="sf-row"><span class="dot"></span><span>本地实例</span><span class="sf-sub sf-right" id="kpi-goroutines">协程 —</span></div>
+      <div class="sf-row"><span>运行时长</span><strong class="sf-v" id="kpi-uptime">—</strong></div>
+      <div class="sf-row"><span>版本</span><span class="side-version">{{VERSION}}</span></div>
+    </div>
   </aside>
 
   <main class="main">
@@ -266,11 +274,10 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
     </header>
 
     <section class="stat-strip" aria-label="运行状态与概况">
-      <div class="stat-item"><div class="stat-top"><span class="stat-k">已发送洗版</span><strong class="stat-v" id="kpi-sent">0</strong></div><span class="stat-sub">今日 <b id="kpi-today">0</b> 条</span></div>
-      <div class="stat-item"><div class="stat-top"><span class="stat-k">警告 / 错误</span><strong class="stat-v" id="kpi-issues">0</strong></div><span class="stat-sub">内存日志 <b id="kpi-lines">0</b> 行</span></div>
       <div class="stat-item"><div class="stat-top"><span class="stat-k">运行内存</span><strong class="stat-v" id="kpi-mem">—</strong></div><span class="stat-sub" id="kpi-mem-sub">堆内存</span></div>
       <div class="stat-item"><div class="stat-top"><span class="stat-k">CPU</span><strong class="stat-v" id="kpi-cpu">—</strong></div><span class="stat-sub" id="kpi-cpu-sub">采样中…</span></div>
-      <div class="stat-item"><div class="stat-top"><span class="stat-k">运行时长</span><strong class="stat-v" id="kpi-uptime">—</strong></div><span class="stat-sub" id="kpi-goroutines">协程 —</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">已发送洗版</span><strong class="stat-v" id="kpi-sent">0</strong></div><span class="stat-sub">今日 <b id="kpi-today">0</b> 条</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">警告 / 错误</span><strong class="stat-v" id="kpi-issues">0</strong></div><span class="stat-sub">内存日志 <b id="kpi-lines">0</b> 行</span></div>
       <div class="stat-item"><div class="stat-top"><span class="stat-k">最近扫描</span><strong class="stat-v" id="kpi-lastscan">—</strong></div><span class="stat-sub">版本 {{VERSION}} · 日志内最近</span></div>
     </section>
 
