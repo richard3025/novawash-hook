@@ -165,7 +165,10 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 12px}
 .section-head h2{font-size:16px;margin:0}
 .section-sub{color:var(--dim);font-size:11.5px}
-.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.status-card{margin:0 0 20px;padding:16px 18px 15px}
+.status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.status-ver{margin-left:auto;font-size:11px;font-weight:500;color:var(--dim)}
 .module-card{background:linear-gradient(180deg,var(--module-bg),var(--panel2));border:1px solid var(--module-border);border-radius:16px;padding:14px 15px 13px;box-shadow:var(--shadow)}
 .module-head{display:flex;align-items:center;gap:8px;margin-bottom:11px;font-size:13px;font-weight:600}
 .module-ico{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--nav-active-bg);font-size:14px}
@@ -175,7 +178,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .mini-value{font-size:20px;font-weight:700;letter-spacing:.2px;font-variant-numeric:tabular-nums;line-height:1.25}
 .mini-value.small{font-size:16px}
 .mini-hint{font-size:10.5px;color:var(--dim);min-height:14px;line-height:1.3;word-break:break-word}
-.content-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(260px,.8fr);gap:16px;align-items:start}
+.content-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .panel{background:linear-gradient(180deg,var(--panel-grad1),var(--panel-grad2));border:1px solid var(--line);border-radius:17px;padding:16px 17px;box-shadow:var(--shadow)}
 .panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .panel-head h2{font-size:15px;margin:0}
@@ -206,9 +209,9 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .lvl-cd2 .msg{color:var(--accent2)}
 .lvl-baseline .msg{color:var(--cyan)}
 .lvl-queued .msg{color:var(--accent)}
-@media(max-width:1100px){.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.content-grid{grid-template-columns:1fr}.side-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--sidebar-border);padding:14px 16px;display:block;backdrop-filter:none;min-width:0}.side-brand{margin-bottom:10px}.side-brand .logo{width:36px;height:36px;font-size:18px}.side-brand h1{font-size:17px}.side-workspace,.nav-label,.side-foot{display:none}.side-nav{flex-direction:row;align-items:center;gap:6px;overflow-x:auto}.nav-group{flex-direction:row;gap:4px}.nav-item{width:auto;white-space:nowrap;padding:7px 10px}.nav-count{margin-left:0}.main{padding:18px 14px 30px}.topbar{margin-bottom:12px}.banner{padding:18px;margin-bottom:18px}.banner-art{font-size:48px}.banner p{max-width:90%}}
-@media(max-width:640px){.overview{grid-template-columns:1fr}.side-panels{grid-template-columns:1fr}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar-actions{width:100%;justify-content:flex-start}.refresh-note{order:5}.theme-menu{left:0;right:auto}.panel{padding:14px}.activity-time{flex-basis:68px}}
+@media(max-width:640px){.overview{grid-template-columns:1fr}.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar-actions{width:100%;justify-content:flex-start}.refresh-note{order:5}.panel{padding:14px}}
 </style>
 </head>
 <body>
@@ -221,13 +224,6 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
         <p>NovaEmby → Telegram</p>
       </div>
     </div>
-    <div class="side-workspace">
-      <div class="ws-avatar">🔄</div>
-      <div>
-        <strong>洗版通知工作台</strong>
-        <span>本地实例 · 后台服务</span>
-      </div>
-    </div>
     <nav class="side-nav" aria-label="主导航">
       <div class="nav-group">
         <div class="nav-label">工作台</div>
@@ -236,7 +232,6 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
       </div>
       <div class="nav-group">
         <div class="nav-label">系统</div>
-        <a class="nav-item" href="#activity-panel">🕒 最近活动</a>
         <a class="nav-item" href="/healthz" target="_blank" rel="noopener">🩺 健康检查</a>
       </div>
     </nav>
@@ -252,26 +247,20 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
       <div class="topbar-actions">
         <span class="pill" id="health-pill">● 检查中</span>
         <span class="refresh-note" id="refresh-note">自动刷新 · 每 5 秒</span>
-        <div class="theme-wrap" id="theme-wrap">
-          <button class="theme-btn" id="theme-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="主题" title="主题">☀️</button>
-          <div class="theme-menu" id="theme-menu" role="menu" aria-labelledby="theme-btn" hidden>
-            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="system">🖥️ 自动（跟随系统）<span class="check">✓</span></button>
-            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="light">☀️ 浅色<span class="check">✓</span></button>
-            <button class="theme-opt" type="button" role="menuitemradio" aria-checked="false" data-theme-opt="dark">🌙 深色<span class="check">✓</span></button>
-          </div>
-        </div>
+        <button class="theme-btn" id="theme-btn" type="button" aria-label="切换明暗主题" title="切换明暗主题">🌙</button>
         <button class="btn ghost" id="btn-refresh" type="button">↻ 刷新</button>
         <button class="btn" id="btn-pause" type="button">⏸ 暂停刷新</button>
       </div>
     </header>
 
-    <section class="banner">
-      <div>
-        <div class="banner-eyebrow"><span class="dot"></span> 本地服务运行中</div>
-        <h2>洗版通知工作台</h2>
-        <p>实时汇总 NovaEmby 的洗版记录、原始日志和运行状态</p>
+    <section class="module-card status-card" aria-label="运行状态">
+      <div class="module-head"><span class="module-ico">📊</span>运行状态<span class="status-ver">版本 {{VERSION}} · 本地实例</span></div>
+      <div class="status-grid">
+        <div class="mini-stat"><span class="mini-label">运行内存</span><strong class="mini-value" id="kpi-mem">—</strong><span class="mini-hint" id="kpi-mem-sub">堆内存</span></div>
+        <div class="mini-stat"><span class="mini-label">CPU 使用率</span><strong class="mini-value" id="kpi-cpu">—</strong><span class="mini-hint" id="kpi-cpu-sub">采样中…</span></div>
+        <div class="mini-stat"><span class="mini-label">运行时长</span><strong class="mini-value small" id="kpi-uptime">—</strong><span class="mini-hint" id="kpi-goroutines">协程 —</span></div>
+        <div class="mini-stat"><span class="mini-label">最近扫描</span><strong class="mini-value small" id="kpi-lastscan">—</strong><span class="mini-hint">日志内最近一次</span></div>
       </div>
-      <div class="banner-art" aria-hidden="true">🔄</div>
     </section>
 
     <div class="section-head"><h2>运行概况</h2><span class="section-sub">实时数据</span></div>
@@ -288,13 +277,6 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
         <div class="mini-grid">
           <div class="mini-stat"><span class="mini-label">警告 / 错误</span><strong class="mini-value" id="kpi-issues">0</strong><span class="mini-hint">warn + error 行</span></div>
           <div class="mini-stat"><span class="mini-label">内存日志</span><strong class="mini-value" id="kpi-lines">0</strong><span class="mini-hint">最近 {{RING}} 行</span></div>
-        </div>
-      </div>
-      <div class="module-card">
-        <div class="module-head"><span class="module-ico">📊</span>运行状态</div>
-        <div class="mini-grid">
-          <div class="mini-stat"><span class="mini-label">运行内存</span><strong class="mini-value" id="kpi-mem">—</strong><span class="mini-hint" id="kpi-uptime">…</span></div>
-          <div class="mini-stat"><span class="mini-label">最近扫描</span><strong class="mini-value small" id="kpi-lastscan">—</strong><span class="mini-hint">日志内最近一次</span></div>
         </div>
       </div>
     </section>
@@ -333,21 +315,6 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
         <div id="raw-list" class="rawlist"></div>
       </section>
 
-      <aside class="side-panels">
-        <section class="panel activity-panel" id="activity-panel">
-          <div class="panel-head"><h2>🕒 最近活动</h2><span class="panel-sub">最新动态</span></div>
-          <div id="activity-list" class="activity-list"></div>
-        </section>
-        <section class="panel info-panel">
-          <div class="panel-head"><h2>服务信息</h2><span class="panel-sub">当前实例</span></div>
-          <div class="info-list">
-            <div class="info-row"><span>版本</span><strong>{{VERSION}}</strong></div>
-            <div class="info-row"><span>日志缓冲</span><strong>{{RING}} 行</strong></div>
-            <div class="info-row"><span>自动刷新</span><strong id="info-auto">每 5 秒</strong></div>
-            <div class="info-row"><span>主题</span><strong id="info-theme">自动（跟随系统）</strong></div>
-          </div>
-        </section>
-      </aside>
     </div>
 
     <footer class="foot">日志来自内存环形缓冲（最近 {{RING}} 行）· 更早的记录见服务器上的 novawash-hook.log / .log.1</footer>
@@ -510,47 +477,6 @@ function makeLogRow(p) {
   return row;
 }
 
-function activityMeta(p) {
-  if (p.level === 'sent') return {label: '已发送', cls: 'act-sent'};
-  if (p.level === 'scan') return {label: '扫描', cls: 'act-scan'};
-  if (p.level === 'warn') return {label: '警告', cls: 'act-warn'};
-  if (p.level === 'error') return {label: '错误', cls: 'act-error'};
-  if (p.level === 'queued') return {label: '排队', cls: 'act-queued'};
-  if (p.level === 'cd2') return {label: 'CD2', cls: 'act-cd2'};
-  if (p.level === 'baseline') return {label: '基线', cls: 'act-baseline'};
-  if (p.level === 'skip') return {label: '跳过', cls: ''};
-  return {label: '动态', cls: ''};
-}
-
-function renderActivity() {
-  const box = document.getElementById('activity-list');
-  if (!box) return;
-  box.textContent = '';
-  let list = parsed.filter(function (p) {
-    if (p.level === 'sent' || p.level === 'warn' || p.level === 'error' ||
-        p.level === 'queued' || p.level === 'cd2' || p.level === 'baseline' || p.level === 'skip') return true;
-    return p.level === 'scan' && p.msg.indexOf('扫描完成') >= 0;
-  });
-  list = list.slice(-8).reverse();
-  if (!list.length) {
-    box.appendChild(el('div', 'activity-empty', '暂无动态'));
-    return;
-  }
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    const meta = activityMeta(p);
-    const item = el('div', 'activity-item');
-    item.appendChild(el('span', 'activity-time', p.ts ? p.ts.slice(5, 16) : ''));
-    const body = el('div', 'activity-body');
-    const top = el('div', 'activity-top');
-    top.appendChild(el('span', 'activity-badge ' + meta.cls, meta.label));
-    body.appendChild(top);
-    body.appendChild(el('div', 'activity-msg', p.msg.replace(/^\[[^\]]+\]\s*/, '')));
-    item.appendChild(body);
-    box.appendChild(item);
-  }
-}
-
 function render() {
   const sent = parsed.filter(function (p) { return p.level === 'sent'; });
   const warns = parsed.filter(function (p) { return p.level === 'warn'; });
@@ -575,7 +501,6 @@ function render() {
 
   renderSent();
   renderRaw();
-  renderActivity();
 }
 
 function switchTab(t) {
@@ -590,8 +515,6 @@ function switchTab(t) {
 function setAutoState() {
   document.getElementById('refresh-note').textContent = auto ? '自动刷新 · 每 5 秒' : '已暂停自动刷新';
   document.getElementById('btn-pause').textContent = auto ? '⏸ 暂停刷新' : '▶ 继续刷新';
-  const infoAuto = document.getElementById('info-auto');
-  if (infoAuto) infoAuto.textContent = auto ? '每 5 秒' : '已暂停';
 }
 
 function fmtUptime(sec) {
@@ -602,7 +525,8 @@ function fmtUptime(sec) {
   const m = Math.floor((sec % 3600) / 60);
   if (d > 0) return d + ' 天 ' + h + ' 小时';
   if (h > 0) return h + ' 小时 ' + m + ' 分';
-  return m + ' 分';
+  if (m > 0) return m + ' 分 ' + (sec % 60) + ' 秒';
+  return sec + ' 秒';
 }
 
 async function refreshHealth() {
@@ -615,9 +539,15 @@ async function refreshHealth() {
       pill.textContent = '● 运行正常';
       pill.classList.add('ok');
       document.getElementById('kpi-mem').textContent = (Number(d.heap_mb) || 0).toFixed(1) + ' MB';
-      let hint = '协程 ' + (d.goroutines || '?');
-      if (d.uptime_sec !== undefined) hint += ' · 已运行 ' + fmtUptime(d.uptime_sec);
-      document.getElementById('kpi-uptime').textContent = hint;
+      document.getElementById('kpi-mem-sub').textContent = '系统累计 ' + (Number(d.sys_mb) || 0).toFixed(0) + ' MB';
+      if (d.cpu_percent !== undefined && d.cpu_percent !== null) {
+        const cp = Number(d.cpu_percent) || 0;
+        document.getElementById('kpi-cpu').textContent = (cp < 10 ? cp.toFixed(2) : cp.toFixed(1)) + '%';
+      }
+      const cpuHint = (d.cpu_cores ? ('上限 ' + (Math.round(d.cpu_cores * 10) / 10) + ' 核') : '');
+      document.getElementById('kpi-cpu-sub').textContent = cpuHint || '100% = 1 核';
+      if (d.uptime_sec !== undefined) document.getElementById('kpi-uptime').textContent = fmtUptime(d.uptime_sec) || '刚刚';
+      document.getElementById('kpi-goroutines').textContent = '协程 ' + (d.goroutines || '?');
     } else {
       pill.textContent = '● 异常';
       pill.classList.add('bad');
@@ -674,64 +604,32 @@ setInterval(function () { if (auto) load(); }, 5000);
 setInterval(refreshHealth, 30000);
 
 const THEME_KEY = 'novawash-theme';
-const THEME_LABELS = { system: '自动（跟随系统）', light: '浅色', dark: '深色' };
-const themeWrap = document.getElementById('theme-wrap');
 const themeBtn = document.getElementById('theme-btn');
-const themeMenu = document.getElementById('theme-menu');
 const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 function currentTheme() {
   const t = document.documentElement.dataset.theme;
   return (t === 'light' || t === 'dark') ? t : 'system';
 }
-function syncThemeUI() {
+function effectiveTheme() {
   const cur = currentTheme();
-  document.querySelectorAll('.theme-opt').forEach(function (b) {
-    const on = b.getAttribute('data-theme-opt') === cur;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-checked', on ? 'true' : 'false');
-  });
-  // 圆形按钮显示当前实际生效的主题：自动模式跟随系统深浅
-  let effective = cur;
-  if (cur === 'system' && darkQuery) effective = darkQuery.matches ? 'dark' : 'light';
-  themeBtn.textContent = effective === 'dark' ? '🌙' : '☀️';
-  themeBtn.title = '主题：' + THEME_LABELS[cur];
-  themeBtn.setAttribute('aria-label', '主题：' + THEME_LABELS[cur]);
-  const infoTheme = document.getElementById('info-theme');
-  if (infoTheme) infoTheme.textContent = THEME_LABELS[cur];
+  if (cur === 'light' || cur === 'dark') return cur;
+  return (darkQuery && darkQuery.matches) ? 'dark' : 'light';
 }
-function setThemeMenu(open) {
-  themeMenu.hidden = !open;
-  themeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+function syncThemeUI() {
+  const eff = effectiveTheme();
+  const nextLabel = eff === 'dark' ? '浅色' : '深色';
+  themeBtn.textContent = eff === 'dark' ? '🌙' : '☀️';
+  themeBtn.title = '当前：' + (eff === 'dark' ? '深色' : '浅色') + ' · 点击切换为' + nextLabel;
+  themeBtn.setAttribute('aria-label', themeBtn.title);
 }
-themeBtn.addEventListener('click', function (e) {
-  e.stopPropagation();
-  setThemeMenu(themeMenu.hidden);
-  if (!themeMenu.hidden) {
-    const active = themeMenu.querySelector('.theme-opt.active');
-    if (active) active.focus({ preventScroll: true });
-  }
-});
-themeMenu.addEventListener('click', function (e) {
-  const b = e.target.closest('.theme-opt');
-  if (!b) return;
-  const t = b.getAttribute('data-theme-opt');
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+themeBtn.addEventListener('click', function () {
+  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
   syncThemeUI();
-  setThemeMenu(false);
-  themeBtn.focus({ preventScroll: true });
-});
-document.addEventListener('click', function (e) {
-  if (!themeMenu.hidden && !themeWrap.contains(e.target)) setThemeMenu(false);
-});
-document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape' && !themeMenu.hidden) {
-    setThemeMenu(false);
-    themeBtn.focus();
-  }
 });
 if (darkQuery) {
-  const onSystemChange = function () { syncThemeUI(); };
+  const onSystemChange = function () { if (currentTheme() === 'system') syncThemeUI(); };
   if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemChange);
   else if (darkQuery.addListener) darkQuery.addListener(onSystemChange);
 }

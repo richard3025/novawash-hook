@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.6"
+const version = "v1.3.7"
 
 // ---------------- 配置 ----------------
 
@@ -709,6 +709,7 @@ type server struct {
 	fillSem chan struct{}
 
 	started time.Time
+	cpu     *cpuSampler
 }
 
 func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
@@ -922,7 +923,16 @@ func (s *server) handleLogs(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	writeJSON(w, http.StatusOK, map[string]any{
+	cores := float64(runtime.NumCPU())
+	if s.cpu == nil {
+		s.cpu = newCPUSampler()
+	}
+	s.cpu.start()
+	pct, quotaCores, cpuOK := s.cpu.sampleCPU()
+	if quotaCores > 0 {
+		cores = quotaCores
+	}
+	resp := map[string]any{
 		"ok":         true,
 		"service":    "novawash-hook",
 		"version":    version,
@@ -930,7 +940,15 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"sys_mb":     float64(m.Sys) / 1024 / 1024,
 		"goroutines": runtime.NumGoroutine(),
 		"uptime_sec": int64(time.Since(s.started).Seconds()),
-	})
+		"cpu_cores":  cores,
+	}
+	if cpuOK {
+		resp["cpu_percent"] = pct
+	}
+	if la := readLoadAvg(); la >= 0 {
+		resp["load_avg"] = la
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func headLine(s string) string {
@@ -981,8 +999,10 @@ func main() {
 		cd2Queue:    make(chan string, 64),
 		cd2Dedup:    newDeduper(10 * time.Second),
 		fillSem:     make(chan struct{}, 3),
+		cpu:         newCPUSampler(),
 		started:     time.Now(),
 	}
+	s.cpu.start()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/hook", s.handleHook)
