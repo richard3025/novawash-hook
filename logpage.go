@@ -108,6 +108,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .type-badge{color:var(--accent);border-color:rgba(88,166,255,.3);background:rgba(88,166,255,.08)}
 .type-movie .type-badge{color:var(--accent2);border-color:rgba(163,113,247,.35);background:rgba(163,113,247,.08)}
 .same-badge{color:var(--orange);border-color:rgba(210,153,34,.35);background:rgba(210,153,34,.08)}
+.rep-badge{color:var(--accent);border-color:rgba(88,166,255,.35);background:rgba(88,166,255,.09)}
 .count-badge{color:var(--dim)}
 .sent-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .chip-detail{font-size:11.5px;color:var(--chip-fg);background:var(--chip-bg);border:1px solid var(--chip-border);border-radius:6px;padding:2px 7px;white-space:nowrap}
@@ -291,6 +292,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
             <button class="chip" data-filter="series">剧集</button>
             <button class="chip" data-filter="movie">电影</button>
             <button class="chip" data-filter="same">同名覆盖</button>
+            <button class="chip" data-filter="replace">版本替换</button>
           </div>
         </div>
         <div id="sent-list" class="sentlist"></div>
@@ -364,6 +366,7 @@ function parseSent(p) {
   let same = false;
   const prefix = '(同名覆盖) ';
   if (s.indexOf(prefix) === 0) { same = true; s = s.slice(prefix.length); }
+  if (s.indexOf('(版本替换) ') === 0) s = s.slice('(版本替换) '.length);
   let count = 0;
   const m = s.match(/^共\s*(\d+)\s*条，首条:\s*([\s\S]*)$/);
   if (m) { count = parseInt(m[1], 10); s = m[2]; }
@@ -372,6 +375,7 @@ function parseSent(p) {
   let type = 'other';
   if (title.indexOf('剧集') >= 0) type = 'series';
   else if (title.indexOf('电影') >= 0) type = 'movie';
+  // 没有标同名覆盖的 sent 记录均为 NovaEmby version_changed（文件名/版本变化）洗版
   return {title: title, parts: parts, same: same, count: count, type: type};
 }
 
@@ -393,6 +397,7 @@ function makeSentCard(p, s) {
   head.appendChild(el('span', 'badge type-badge', typeName));
   head.appendChild(el('span', 'sent-title', s.title));
   if (s.same) head.appendChild(el('span', 'badge same-badge', '同名覆盖'));
+  else head.appendChild(el('span', 'badge rep-badge', '版本替换'));
   if (s.count > 1) head.appendChild(el('span', 'badge count-badge', '共 ' + s.count + ' 条'));
   body.appendChild(head);
 
@@ -428,6 +433,7 @@ function renderSent() {
   if (sentFilter === 'series') list = list.filter(function (x) { return x.s.type === 'series'; });
   else if (sentFilter === 'movie') list = list.filter(function (x) { return x.s.type === 'movie'; });
   else if (sentFilter === 'same') list = list.filter(function (x) { return x.s.same; });
+  else if (sentFilter === 'replace') list = list.filter(function (x) { return !x.s.same; });
   if (sentQ) list = list.filter(function (x) { return matches(x.p, sentQ); });
 
   if (!list.length) {

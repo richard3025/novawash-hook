@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.4.2"
+const version = "v1.4.3"
 
 // ---------------- 配置 ----------------
 
@@ -573,6 +573,9 @@ func (n *notifier) fetchImage(ctx context.Context, itemID, kind string, maxWidth
 	return blob
 }
 
+// photoRetryWaits 是 sendPhoto 在网络错误时的短重试等待间隔（共尝试 len+1 次）。
+var photoRetryWaits = []time.Duration{2 * time.Second, 4 * time.Second}
+
 func (n *notifier) send(ctx context.Context, caption, itemID string) error {
 	if n.cfg.DryRun {
 		log.Printf("[dry-run] 将发送:\n%s", caption)
@@ -581,11 +584,33 @@ func (n *notifier) send(ctx context.Context, caption, itemID string) error {
 
 	photo := n.fetchPoster(ctx, itemID)
 	if len(photo) > 0 {
-		if err := n.sendPhoto(ctx, caption, photo); err == nil {
-			return nil
-		} else {
-			log.Printf("[warn] sendPhoto 失败，降级为文字: %v", err)
+		// sendPhoto 遇到代理抖动/超时（EOF 等）先在本地短重试（最多 3 次，间隔 2s/4s），
+		// 避免以前「一次失败就降级文字并返回 nil」导致外层 sendWithRetry 不重试、丢海报。
+		for i := 0; i <= len(photoRetryWaits); i++ {
+			if i > 0 {
+				w := photoRetryWaits[i-1]
+				select {
+				case <-ctx.Done():
+					return n.sendText(ctx, caption)
+				case <-time.After(w):
+				}
+			}
+			pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			err := n.sendPhoto(pctx, caption, photo)
+			cancel()
+			if err == nil {
+				if i > 0 {
+					log.Printf("[retry] sendPhoto 第 %d 次尝试成功", i+1)
+				}
+				return nil
+			}
+			if !retryable(err) {
+				log.Printf("[warn] sendPhoto 永久失败（%v），直接降级为文字", err)
+				break
+			}
+			log.Printf("[warn] sendPhoto 第 %d 次失败: %v", i+1, err)
 		}
+		log.Printf("[warn] sendPhoto 重试后仍失败，降级为文字")
 	}
 	return n.sendText(ctx, caption)
 }
@@ -810,12 +835,12 @@ func (s *server) handleHook(w http.ResponseWriter, r *http.Request) {
 func logSent(tag string, captions []string) {
 	flat := func(c string) string { return strings.ReplaceAll(c, "\n", " / ") }
 	if len(captions) == 1 {
-		log.Printf("[%s] %s", tag, flat(captions[0]))
+		log.Printf("[%s] (版本替换) %s", tag, flat(captions[0]))
 		return
 	}
-	log.Printf("[%s] 共 %d 条，首条: %s", tag, len(captions), flat(captions[0]))
+	log.Printf("[%s] (版本替换) 共 %d 条，首条: %s", tag, len(captions), flat(captions[0]))
 	for _, c := range captions[1:] {
-		log.Printf("[%s] %s", tag, flat(c))
+		log.Printf("[%s] (版本替换) %s", tag, flat(c))
 	}
 }
 
