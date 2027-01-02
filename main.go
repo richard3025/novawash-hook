@@ -30,43 +30,45 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.3"
+const version = "v1.3.4"
 
 // ---------------- 配置 ----------------
 
 type config struct {
-	BotToken      string
-	ChatID        string
-	ProxyURL      string
-	NovaURL       string
-	NovaKey       string
-	Listen        string
-	DryRun        bool
-	Dedupe        time.Duration
-	AuthToken     string
-	Delay         time.Duration
-	BatchMode     string
-	SplitMax      int
-	SkipNoCompare bool
-	StateFile     string
+	BotToken          string
+	ChatID            string
+	ProxyURL          string
+	NovaURL           string
+	NovaKey           string
+	Listen            string
+	DryRun            bool
+	Dedupe            time.Duration
+	AuthToken         string
+	Delay             time.Duration
+	BatchMode         string
+	SplitMax          int
+	SkipNoCompare     bool
+	ScanSyncMediaInfo bool
+	StateFile         string
 }
 
 func loadConfig() config {
 	c := config{
-		BotToken:      os.Getenv("BOT_TOKEN"),
-		ChatID:        os.Getenv("CHAT_ID"),
-		ProxyURL:      strings.TrimSpace(os.Getenv("PROXY")),
-		NovaURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("NOVA_URL")), "/"),
-		NovaKey:       strings.TrimSpace(os.Getenv("NOVA_KEY")),
-		Listen:        envOr("PORT", "8890"),
-		DryRun:        isTrue(os.Getenv("DRY_RUN")),
-		Dedupe:        time.Duration(envInt("DEDUPE_SECONDS", 60)) * time.Second,
-		AuthToken:     strings.TrimSpace(os.Getenv("AUTH_TOKEN")),
-		Delay:         time.Duration(envInt("DELAY_SECONDS", 0)) * time.Second,
-		SkipNoCompare: isTrue(os.Getenv("SKIP_NO_COMPARE")),
-		BatchMode:     strings.ToLower(strings.TrimSpace(envOr("BATCH_MODE", "auto"))),
-		SplitMax:      envInt("BATCH_SPLIT_MAX", 10),
-		StateFile:     defaultStateFile(),
+		BotToken:          os.Getenv("BOT_TOKEN"),
+		ChatID:            os.Getenv("CHAT_ID"),
+		ProxyURL:          strings.TrimSpace(os.Getenv("PROXY")),
+		NovaURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("NOVA_URL")), "/"),
+		NovaKey:           strings.TrimSpace(os.Getenv("NOVA_KEY")),
+		Listen:            envOr("PORT", "8890"),
+		DryRun:            isTrue(os.Getenv("DRY_RUN")),
+		Dedupe:            time.Duration(envInt("DEDUPE_SECONDS", 60)) * time.Second,
+		AuthToken:         strings.TrimSpace(os.Getenv("AUTH_TOKEN")),
+		Delay:             time.Duration(envInt("DELAY_SECONDS", 0)) * time.Second,
+		SkipNoCompare:     isTrue(os.Getenv("SKIP_NO_COMPARE")),
+		BatchMode:         strings.ToLower(strings.TrimSpace(envOr("BATCH_MODE", "auto"))),
+		SplitMax:          envInt("BATCH_SPLIT_MAX", 10),
+		ScanSyncMediaInfo: envBool("SCAN_SYNC_MEDIAINFO", true),
+		StateFile:         defaultStateFile(),
 	}
 	return c
 }
@@ -85,6 +87,14 @@ func envInt(k string, def int) int {
 		}
 	}
 	return def
+}
+
+func envBool(k string, def bool) bool {
+	v := strings.TrimSpace(os.Getenv(k))
+	if v == "" {
+		return def
+	}
+	return isTrue(v)
 }
 
 func isTrue(s string) bool {
@@ -685,6 +695,9 @@ type server struct {
 	scan   *scanStore
 	scanMu sync.Mutex
 
+	// mediaClient 用于调用 NovaEmby 的按需媒体信息探测（ffprobe 可能较慢，超时比普通 API 长）。
+	mediaClient *http.Client
+
 	started time.Time
 }
 
@@ -949,12 +962,13 @@ func main() {
 	}
 
 	s := &server{
-		cfg:     cfg,
-		dedup:   newDeduper(cfg.Dedupe),
-		tg:      &notifier{cfg: cfg, client: newHTTPClient(cfg.ProxyURL, 30*time.Second)},
-		logs:    logs,
-		scan:    newScanStore(cfg.StateFile),
-		started: time.Now(),
+		cfg:         cfg,
+		dedup:       newDeduper(cfg.Dedupe),
+		tg:          &notifier{cfg: cfg, client: newHTTPClient(cfg.ProxyURL, 30*time.Second)},
+		logs:        logs,
+		scan:        newScanStore(cfg.StateFile),
+		mediaClient: newHTTPClient(cfg.ProxyURL, 180*time.Second),
+		started:     time.Now(),
 	}
 
 	mux := http.NewServeMux()
@@ -978,7 +992,7 @@ func main() {
 		if lp := strings.TrimSpace(os.Getenv("LOG_FILE")); lp != "" {
 			log.Printf("日志文件: %s（单文件上限 %d MB，保留 2 份）", lp, envInt("LOG_MAX_MB", 5))
 		}
-		log.Printf("扫描完成监听（同名覆盖检测）: 开  状态文件: %s", orDash(cfg.StateFile))
+		log.Printf("扫描完成监听（同名覆盖检测）: 开  状态文件: %s  按需探测: %v", orDash(cfg.StateFile), cfg.ScanSyncMediaInfo)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("监听失败: %v", err)
 		}

@@ -6,6 +6,8 @@ package main
 // 同名覆盖（路径不变、文件内容变了）只会让扫描把条目算成 updated，不会发洗版事件。
 // 这里订阅 library.scan_completed：扫描有增/改/删后，逐页拉该库条目的 MediaSources
 // 指纹跟上次的记录比对；指纹变了、路径没变 → 视为同名覆盖，补发一张洗版卡。
+// 若文件大小已经变了、但新媒体信息还没探测好，会保留旧基线并调用 NovaEmby 的
+// SyncMediaInfo 按需探测这一条，探测成功后立即比对/通知，不用等下一次定时扫描。
 
 import (
 	"bytes"
@@ -370,6 +372,40 @@ func (n *notifier) walkLibraryItems(ctx context.Context, libID string, fn func(s
 	return nil
 }
 
+// fetchItem 拉取单个条目的最新字段（按需探测后重查 MediaSources 用）。
+func (n *notifier) fetchItem(ctx context.Context, id string) (scanItem, error) {
+	if id == "" || n.cfg.NovaURL == "" || n.cfg.NovaKey == "" {
+		return scanItem{}, fmt.Errorf("条目 ID 或 NOVA_URL / NOVA_KEY 为空")
+	}
+	q := url.Values{}
+	q.Set("Ids", id)
+	q.Set("Fields", "MediaSources,ProviderIds,Path")
+	q.Set("api_key", n.cfg.NovaKey)
+	u := n.cfg.NovaURL + "/Items?" + q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return scanItem{}, err
+	}
+	resp, err := n.client.Do(req)
+	if err != nil {
+		return scanItem{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return scanItem{}, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var data struct {
+		Items []scanItem `json:"Items"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&data); err != nil {
+		return scanItem{}, err
+	}
+	if len(data.Items) == 0 {
+		return scanItem{}, fmt.Errorf("条目 %s 不存在", id)
+	}
+	return data.Items[0], nil
+}
+
 // seriesMeta 取剧集的评分 / 外部 ID（用于卡片上的 ⭐ 和 TMDB/IMDB）。
 func (n *notifier) seriesMeta(ctx context.Context, seriesID string) (float64, map[string]string, bool) {
 	if seriesID == "" || n.cfg.NovaURL == "" || n.cfg.NovaKey == "" {
@@ -423,6 +459,25 @@ func (s *server) handleScanCompleted(w http.ResponseWriter, r *http.Request, p p
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "queued": true})
 }
 
+// scanCandidate 是一次扫描里发现的疑似/确认的同名覆盖候选。
+type scanCandidate struct {
+	it  scanItem
+	old scanEntry
+	cur scanEntry
+}
+
+// makeScanEntry 按当前条目的 MediaSources 生成用于比对的状态快照。
+func makeScanEntry(lib uint32, it scanItem) scanEntry {
+	return scanEntry{
+		Lib:     lib,
+		FP:      mediaFingerprint(it.MediaSources),
+		PH:      pathHashOf(it.MediaSources),
+		Q:       internQuality(qualityFromSources(it.MediaSources)),
+		Size:    sourceSize(it.MediaSources),
+		Bitrate: sourceBitrate(it.MediaSources),
+	}
+}
+
 // processScan 逐页拉该库条目，跟上次的指纹比对，发现「同名覆盖」就发洗版卡。
 func (s *server) processScan(libID, libName string) {
 	s.scanMu.Lock()
@@ -434,26 +489,15 @@ func (s *server) processScan(libID, libName string) {
 	libNum, _ := strconv.ParseUint(libID, 10, 32)
 
 	newEntries := make(map[string]scanEntry, 512)
-	type candidate struct {
-		it  scanItem
-		old scanEntry
-		cur scanEntry
-	}
-	var changed []candidate
+	var changed []scanCandidate
+	var probes []scanCandidate
 	baseline := 0
 	total := 0
 	deferred := 0
 
 	err := s.tg.walkLibraryItems(ctx, libID, func(it scanItem) {
 		total++
-		cur := scanEntry{
-			Lib:     uint32(libNum),
-			FP:      mediaFingerprint(it.MediaSources),
-			PH:      pathHashOf(it.MediaSources),
-			Q:       internQuality(qualityFromSources(it.MediaSources)),
-			Size:    sourceSize(it.MediaSources),
-			Bitrate: sourceBitrate(it.MediaSources),
-		}
+		cur := makeScanEntry(uint32(libNum), it)
 		old, ok := s.scan.entries[it.ID]
 		if !ok {
 			baseline++
@@ -462,12 +506,16 @@ func (s *server) processScan(libID, libName string) {
 		}
 		switch classifyScanChange(old, cur) {
 		case scanOverwrite:
-			changed = append(changed, candidate{it: it, old: old, cur: cur})
+			changed = append(changed, scanCandidate{it: it, old: old, cur: cur})
 			newEntries[it.ID] = cur
 		case scanDefer:
 			// 新媒体信息还没探测完：先把旧基线留在状态里，下一轮扫描继续比较。
 			deferred++
 			newEntries[it.ID] = old
+			// 文件大小已经变了、只缺视频流信息 → 立刻让 NovaEmby 按需补探测这一条。
+			if s.cfg.ScanSyncMediaInfo && cur.Size > 0 && cur.Size != old.Size {
+				probes = append(probes, scanCandidate{it: it, old: old, cur: cur})
+			}
 		default:
 			// 无变化 / 路径变了（交给 version_changed）/ 只是补全媒体信息 → 更新基线。
 			newEntries[it.ID] = cur
@@ -495,14 +543,119 @@ func (s *server) processScan(libID, libName string) {
 	if len(changed) == 0 {
 		log.Printf("[scan] %s(%s): %d 条，无同名覆盖（新基线 %d，移除 %d，待补全 %d）",
 			libName, libID, total, baseline, removed, deferred)
-		return
+	} else {
+		log.Printf("[scan] %s(%s): 发现 %d 条同名覆盖（共 %d 条，新基线 %d，移除 %d，待补全 %d）",
+			libName, libID, len(changed), total, baseline, removed, deferred)
+		now := time.Now()
+		for _, c := range changed {
+			s.sendScanCard(ctx, c.it, c.old, c.cur, now)
+		}
 	}
-	log.Printf("[scan] %s(%s): 发现 %d 条同名覆盖（共 %d 条，新基线 %d，移除 %d，待补全 %d）",
-		libName, libID, len(changed), total, baseline, removed, deferred)
 
-	now := time.Now()
-	for _, c := range changed {
-		s.sendScanCard(ctx, c.it, c.old, c.cur, now)
+	if len(probes) > 0 {
+		log.Printf("[scan] %s(%s): %d 条待补全，开始按需媒体信息探测", libName, libID, len(probes))
+		resolved := 0
+		for _, c := range probes {
+			if s.probeDeferredCandidate(c) {
+				resolved++
+			}
+		}
+		log.Printf("[scan] %s(%s): 按需探测结束，已处理 %d 条，仍待补全 %d 条",
+			libName, libID, resolved, len(probes)-resolved)
+	}
+}
+
+// syncMediaInfo 让 NovaEmby 对单条目执行一次按需媒体信息探测（空请求体）。
+// NovaEmby 在条目缺少媒体信息时会跑受控的单条 ffprobe 并写回；已有信息则直接返回。
+func (s *server) syncMediaInfo(ctx context.Context, itemID string) error {
+	if itemID == "" || s.cfg.NovaURL == "" || s.cfg.NovaKey == "" {
+		return fmt.Errorf("条目 ID 或 NovaEmby 配置为空")
+	}
+	client := s.mediaClient
+	if client == nil {
+		client = s.tg.client
+	}
+	u := s.cfg.NovaURL + "/Items/" + url.PathEscape(itemID) + "/SyncMediaInfo"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Emby-Token", s.cfg.NovaKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("SyncMediaInfo HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 16<<20))
+	return nil
+}
+
+// fetchItemWithMediaInfo 在按需探测后重查条目。NovaEmby 写回媒体信息可能有短暂延迟，
+// 这里最多重试 3 次（间隔约 1s、2s），仍拿不到视频流信息就返回错误。
+func (s *server) fetchItemWithMediaInfo(ctx context.Context, itemID string) (scanItem, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return scanItem{}, ctx.Err()
+			case <-time.After(time.Duration(attempt) * time.Second):
+			}
+		}
+		it, err := s.tg.fetchItem(ctx, itemID)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if qualityFromSources(it.MediaSources) != "" {
+			return it, nil
+		}
+		lastErr = fmt.Errorf("媒体信息仍为空")
+	}
+	return scanItem{}, lastErr
+}
+
+// probeDeferredCandidate 处理一条「文件大小变了、但新媒体信息还没就绪」的候选：
+// 让 NovaEmby 按需探测这一条，再按结果决定发卡 / 更新基线 / 继续等下一轮。
+// 返回 true 表示这一条已有结论（已发卡、确认非覆盖或路径变化）；false 表示仍缺信息。
+func (s *server) probeDeferredCandidate(c scanCandidate) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+	name := c.it.Name
+	if c.it.Type == "Episode" && c.it.SeriesName != "" {
+		name = c.it.SeriesName + " / " + c.it.Name
+	}
+	if err := s.syncMediaInfo(ctx, c.it.ID); err != nil {
+		log.Printf("[warn] 待补全条目 %s(%s) 按需媒体信息探测失败: %v（保留旧基线，下轮重试）",
+			name, c.it.ID, err)
+		return false
+	}
+	it, err := s.fetchItemWithMediaInfo(ctx, c.it.ID)
+	if err != nil {
+		log.Printf("[warn] 待补全条目 %s(%s) 探测后重新获取失败: %v（保留旧基线，下轮重试）",
+			name, c.it.ID, err)
+		return false
+	}
+	cur := makeScanEntry(c.cur.Lib, it)
+	switch classifyScanChange(c.old, cur) {
+	case scanOverwrite:
+		s.scan.entries[c.it.ID] = cur
+		s.scan.save()
+		s.sendScanCard(ctx, it, c.old, cur, time.Now())
+		return true
+	case scanNoChange, scanPathChanged:
+		s.scan.entries[c.it.ID] = cur
+		s.scan.save()
+		return true
+	default: // scanDefer：仍不完整
+		log.Printf("[warn] 待补全条目 %s(%s) 探测后媒体信息仍不完整（保留旧基线，下轮重试）",
+			name, c.it.ID)
+		return false
 	}
 }
 
