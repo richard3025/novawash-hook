@@ -20,6 +20,7 @@ func (s *server) renderLogsHTML(w http.ResponseWriter, lines []string) {
 	}
 	page := strings.Replace(logPageHTML, "/*__LINES__*/", string(data), 1)
 	page = strings.ReplaceAll(page, "{{VERSION}}", html.EscapeString(version))
+	page = strings.ReplaceAll(page, "{{LOGO}}", logoSVG)
 	page = strings.ReplaceAll(page, "{{RING}}", strconv.Itoa(logRingSize))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(page))
@@ -32,6 +33,7 @@ const logPageHTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>(function(){try{var t=localStorage.getItem('novawash-theme');if(t!=='light'&&t!=='dark'&&t!=='system'){t='system';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='system';}})();</script>
 <title>novawash-hook · 洗版通知中心</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 <style>
 :root{color-scheme:dark;--bg:#070b11;--panel:#101823;--panel2:#0b121b;--line:#1e2d3f;--fg:#e6eef7;--dim:#7f93a8;--accent:#58a6ff;--accent2:#a371f7;--green:#3fb950;--orange:#d29922;--red:#f85149;--cyan:#39c5cf;--panel-grad1:rgba(19,29,42,.92);--panel-grad2:rgba(12,19,28,.92);--sent-grad1:rgba(18,28,41,.95);--sent-grad2:rgba(11,18,27,.95);--btn-bg:#182636;--btn-bg-h:#1c3048;--cnt-bg:#1a2a3c;--input-bg:rgba(10,16,24,.9);--pill-bg:rgba(16,24,35,.8);--chip-bg:rgba(255,255,255,.03);--chip-border:rgba(255,255,255,.07);--chip-fg:#a9bdcf;--shadow:0 10px 30px rgba(0,0,0,.25);--glow1:rgba(88,166,255,.20);--glow2:rgba(163,113,247,.18);--glow3:rgba(57,197,207,.08)}
 :root[data-theme="light"]{color-scheme:light;--bg:#f2f6fb;--panel:#ffffff;--panel2:#f7fafc;--line:#d7e0ea;--fg:#1a2634;--dim:#5e6f82;--accent:#1f6feb;--accent2:#8250df;--green:#1a7f37;--orange:#9a6700;--red:#cf222e;--cyan:#0e7c86;--panel-grad1:#ffffff;--panel-grad2:#f6f9fd;--sent-grad1:#ffffff;--sent-grad2:#f5f9fe;--btn-bg:#eef3fa;--btn-bg-h:#e3ecf7;--cnt-bg:#e7eef7;--input-bg:#ffffff;--pill-bg:#ffffff;--chip-bg:#f1f5fa;--chip-border:#dce4ee;--chip-fg:#41536a;--shadow:0 8px 24px rgba(34,58,92,.08);--glow1:rgba(88,166,255,.14);--glow2:rgba(163,113,247,.10);--glow3:rgba(57,197,207,.08)}
@@ -46,7 +48,7 @@ body::before{content:"";position:fixed;inset:-20% -10%;z-index:-1;pointer-events
 .wrap{max-width:1280px;margin:0 auto;padding:26px 24px 44px}
 .hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:14px}
-.logo{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;background:linear-gradient(135deg,rgba(88,166,255,.25),rgba(163,113,247,.25));border:1px solid rgba(88,166,255,.35);box-shadow:0 0 28px rgba(88,166,255,.18)}
+.logo{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden;background:linear-gradient(135deg,rgba(88,166,255,.25),rgba(163,113,247,.25));border:1px solid rgba(88,166,255,.35);box-shadow:0 0 28px rgba(88,166,255,.18)}
 h1{margin:0;font-size:22px;letter-spacing:.2px;font-weight:700}
 .tagline{margin:3px 0 0;color:var(--dim);font-size:12.5px}
 .hero-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -133,7 +135,8 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 .app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;max-width:1600px;margin:0 auto}
 .sidebar{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;gap:18px;padding:25px 18px 20px;border-right:1px solid var(--sidebar-border);background:var(--sidebar-bg);backdrop-filter:blur(18px);z-index:5}
 .side-brand{display:flex;align-items:center;gap:12px;padding:0 6px}
-.side-brand .logo{width:42px;height:42px;border-radius:13px;font-size:20px}
+.side-brand .logo{width:44px;height:44px;border-radius:13px;font-size:20px;background:transparent;border:none;box-shadow:none;flex:0 0 auto;padding:0}
+.side-brand .logo svg{width:100%;height:100%;display:block;border-radius:12px}
 .side-brand h1{font-size:18px;margin:0;letter-spacing:0;white-space:nowrap}
 .side-brand p{margin:2px 0 0;font-size:11.5px;color:var(--dim)}
 .side-workspace{display:flex;gap:10px;align-items:center;padding:11px 12px;border:1px solid var(--sidebar-border);border-radius:15px;background:var(--module-bg)}
@@ -212,13 +215,24 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
 @media(max-width:1100px){.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--sidebar-border);padding:14px 16px;display:block;backdrop-filter:none;min-width:0}.side-brand{margin-bottom:10px}.side-brand .logo{width:36px;height:36px;font-size:18px}.side-brand h1{font-size:17px}.side-workspace,.nav-label,.side-foot{display:none}.side-nav{flex-direction:row;align-items:center;gap:6px;overflow-x:auto}.nav-group{flex-direction:row;gap:4px}.nav-item{width:auto;white-space:nowrap;padding:7px 10px}.nav-count{margin-left:0}.main{padding:18px 14px 30px}.topbar{margin-bottom:12px}.banner{padding:18px;margin-bottom:18px}.banner-art{font-size:48px}.banner p{max-width:90%}}
 @media(max-width:640px){.overview{grid-template-columns:1fr}.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar-actions{width:100%;justify-content:flex-start}.refresh-note{order:5}.panel{padding:14px}}
+.stat-strip{display:flex;align-items:stretch;flex-wrap:wrap;gap:0;background:linear-gradient(180deg,var(--module-bg),var(--panel2));border:1px solid var(--module-border);border-radius:13px;padding:8px 4px;margin:0 0 14px;box-shadow:var(--shadow)}
+.stat-item{flex:1 1 130px;min-width:0;padding:2px 12px;border-right:1px solid var(--module-border);display:flex;flex-direction:column;gap:1px}
+.stat-item:last-child{border-right:none}
+.stat-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.stat-k{font-size:11px;color:var(--dim);white-space:nowrap}
+.stat-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap}
+.stat-sub{font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-sep{display:none}
+@media(max-width:980px){.stat-strip{padding:6px 0}.stat-item{flex:1 1 25%;border-bottom:1px solid var(--module-border)}.stat-item:nth-child(4n){border-right:none}.stat-item:nth-child(n+5){border-bottom:none}}
+@media(max-width:600px){.stat-item{flex:1 1 33.33%;padding:3px 10px}.stat-item{border-right:1px solid var(--module-border);border-bottom:none}.stat-item:nth-child(3n){border-right:none}.stat-item:nth-child(-n+3){border-bottom:1px solid var(--module-border)}}
+@media(max-width:860px){.main{padding-top:14px}.topbar{margin-bottom:10px}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar">
     <div class="side-brand">
-      <div class="logo">🔄</div>
+      <div class="logo">{{LOGO}}</div>
       <div>
         <h1>novawash-hook</h1>
         <p>NovaEmby → Telegram</p>
@@ -241,8 +255,7 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
   <main class="main">
     <header class="topbar">
       <div class="topbar-title">
-        <div class="eyebrow">NOVAEMBY → TELEGRAM</div>
-        <h1>洗版通知中心</h1>
+        <h1 style="font-size:20px;margin:0">洗版记录中心</h1>
       </div>
       <div class="topbar-actions">
         <span class="pill" id="health-pill">● 检查中</span>
@@ -253,32 +266,13 @@ input[type=search]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(88
       </div>
     </header>
 
-    <section class="module-card status-card" aria-label="运行状态">
-      <div class="module-head"><span class="module-ico">📊</span>运行状态<span class="status-ver">版本 {{VERSION}} · 本地实例</span></div>
-      <div class="status-grid">
-        <div class="mini-stat"><span class="mini-label">运行内存</span><strong class="mini-value" id="kpi-mem">—</strong><span class="mini-hint" id="kpi-mem-sub">堆内存</span></div>
-        <div class="mini-stat"><span class="mini-label">CPU 使用率</span><strong class="mini-value" id="kpi-cpu">—</strong><span class="mini-hint" id="kpi-cpu-sub">采样中…</span></div>
-        <div class="mini-stat"><span class="mini-label">运行时长</span><strong class="mini-value small" id="kpi-uptime">—</strong><span class="mini-hint" id="kpi-goroutines">协程 —</span></div>
-        <div class="mini-stat"><span class="mini-label">最近扫描</span><strong class="mini-value small" id="kpi-lastscan">—</strong><span class="mini-hint">日志内最近一次</span></div>
-      </div>
-    </section>
-
-    <div class="section-head"><h2>运行概况</h2><span class="section-sub">实时数据</span></div>
-    <section class="overview" aria-label="运行概况">
-      <div class="module-card">
-        <div class="module-head"><span class="module-ico">📨</span>洗版通知</div>
-        <div class="mini-grid">
-          <div class="mini-stat"><span class="mini-label">已发送洗版</span><strong class="mini-value" id="kpi-sent">0</strong><span class="mini-hint">内存日志内</span></div>
-          <div class="mini-stat"><span class="mini-label">今日发送</span><strong class="mini-value" id="kpi-today">0</strong><span class="mini-hint" id="kpi-today-date"></span></div>
-        </div>
-      </div>
-      <div class="module-card">
-        <div class="module-head"><span class="module-ico">🩺</span>质量与日志</div>
-        <div class="mini-grid">
-          <div class="mini-stat"><span class="mini-label">警告 / 错误</span><strong class="mini-value" id="kpi-issues">0</strong><span class="mini-hint">warn + error 行</span></div>
-          <div class="mini-stat"><span class="mini-label">内存日志</span><strong class="mini-value" id="kpi-lines">0</strong><span class="mini-hint">最近 {{RING}} 行</span></div>
-        </div>
-      </div>
+    <section class="stat-strip" aria-label="运行状态与概况">
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">已发送洗版</span><strong class="stat-v" id="kpi-sent">0</strong></div><span class="stat-sub">今日 <b id="kpi-today">0</b> 条</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">警告 / 错误</span><strong class="stat-v" id="kpi-issues">0</strong></div><span class="stat-sub">内存日志 <b id="kpi-lines">0</b> 行</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">运行内存</span><strong class="stat-v" id="kpi-mem">—</strong></div><span class="stat-sub" id="kpi-mem-sub">堆内存</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">CPU</span><strong class="stat-v" id="kpi-cpu">—</strong></div><span class="stat-sub" id="kpi-cpu-sub">采样中…</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">运行时长</span><strong class="stat-v" id="kpi-uptime">—</strong></div><span class="stat-sub" id="kpi-goroutines">协程 —</span></div>
+      <div class="stat-item"><div class="stat-top"><span class="stat-k">最近扫描</span><strong class="stat-v" id="kpi-lastscan">—</strong></div><span class="stat-sub">版本 {{VERSION}} · 日志内最近</span></div>
     </section>
 
     <div class="content-grid">
@@ -490,7 +484,7 @@ function render() {
   const pad = function (n) { return n < 10 ? '0' + n : '' + n; };
   const todayStr = now.getFullYear() + '/' + pad(now.getMonth() + 1) + '/' + pad(now.getDate());
   document.getElementById('kpi-today').textContent = String(sent.filter(function (p) { return p.ts.indexOf(todayStr) === 0; }).length);
-  document.getElementById('kpi-today-date').textContent = todayStr;
+
 
   document.getElementById('kpi-lines').textContent = String(parsed.length);
   let lastScan = '';

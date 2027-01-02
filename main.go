@@ -30,7 +30,7 @@ import (
 )
 
 // version 打到启动日志和 /healthz 里，方便确认容器里跑的是哪一版
-const version = "v1.3.7"
+const version = "v1.3.8"
 
 // ---------------- 配置 ----------------
 
@@ -1009,6 +1009,7 @@ func main() {
 	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/logs", s.handleLogs)
 	mux.HandleFunc("/cd2-webhook", s.handleCD2Webhook)
+	mux.HandleFunc("/logo.svg", s.handleLogo)
 
 	for i := 0; i < 2; i++ {
 		go s.cd2Worker()
